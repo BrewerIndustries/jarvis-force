@@ -161,8 +161,7 @@ The mission board labels each one.
   drones aim at them, and diver flights dive at them. Lose all three and the mission fails. Every truck delivered pays a bonus.
 - **Defend** (2-2, 4-1, 5-3): a survivor camp rolls in, the world stops scrolling (`SCROLL` eases to 0) and you hold
   for 30 s against waves sent at the camp, then an airlift pays out. If the camp falls, the mission fails.
-- **Evacuation** (1-3, 3-3, 5-1, 6-2): three extra survivors, each holding position under a flare that burns for 13 s (a
-  ring timer). Rescue at least half or the mission fails. It fails as soon as that can no longer happen.
+- **Evacuation** (1-3, 3-3, 5-1, 6-2): an open-map rescue run in its own file, `evac.js`. See below.
 - **Night raid** (2-1, 3-2, 4-3, 6-1): the screen is dark apart from your searchlight cone, a pool of light around the
   jet, muzzle glow on each drone, fire and explosions, and tower searchlights. Enemy bullets are drawn above the
   darkness, so they are always visible.
@@ -171,6 +170,20 @@ The mission board labels each one.
   dive into it. Each hit does a flat amount, and convoy/camp health grows 45% per sector, because enemy fire scales by
   sector and threat level. Tuned with a bot that fights the attackers first: Mk I passes on Pilot and Ace in every sector,
   with 10–40% left in sectors 5–6.
+
+### Evacuation: the rescue run (`evac.js`)
+- **Map:** 3400 x 3800, any direction, with the lift near the middle. Guards sleep until the view comes near, and hunter
+  squads come after you, faster when you carry people. There is no vanguard: the mission ends when the lift leaves.
+- **Rescue:** 12 to 14 survivors light flares in waves of four, the first ones nearest the lift. Hover to winch them up (the flare
+  holds meanwhile), then unload on the lift pad. A survivor only counts once unloaded. Three seats (four on the Lifeline), 15% off
+  your top speed per passenger, and +25% stars a head for each extra passenger on the trip. Losing more than half fails the mission.
+- **Controls:** keys and pads fly directly, touch gets a stick wherever the finger lands, and the jet flies toward the mouse. The
+  nose follows the flight path and swings onto drones ahead of it, or onto any drone while hovering.
+- **How it works:** entities stay in screen coordinates and `shiftWorld()` moves them all when the camera moves. Terrain,
+  survivors, sleeping guards and stray stars are kept in map coordinates. `bgX` is the sideways ground offset.
+- **Balance (bot, 2026-12-23):** `tools/evac_bot.js` flies the mission. On Pilot, at 8 / 30 / 50 / 75% upgrades for the four missions, it takes
+  about 110 to 120 s and earns close to the old version's stars. Slowed to 75% pace with 0.4 s reactions it still clears all four, losing one or
+  two survivors. With no upgrades on Cadet it clears 1-3 three times in four.
 
 ### Ship abilities (`ABIL` in game.js)
 Each airframe has one ability on a cooldown. The ring button fills as it charges.
@@ -329,6 +342,7 @@ Canvas 2D with a pseudo-3D look; ships, units, bosses, pickups and the ground ar
 - `story.js`: the whole script: cast, scenes, mission radio, boss voices, chatter, data cores (loaded before game.js)
 - `style.css`: UI styling
 - `audio.js`: synthesised sound effects and the procedural march (`SND`)
+- `evac.js`: the Evacuation play style (loaded after game.js, registers `PLAY.evac`)
 - `game.js`: everything else: save (localStorage key `jarvisforce.save.v1`), upgrade/stat tables, seeded
   level generator (`genLevel`, `genRush`), entities and bosses, rendering (all procedural vector art, no assets),
   results/medals, the radio engine, and Jarvis quips.
