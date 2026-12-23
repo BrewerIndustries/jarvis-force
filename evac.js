@@ -69,7 +69,7 @@ function evacStart() {
     cx: clamp(M.lift.x - W / 2, 1, MAP_W - W), cy: clamp(M.lift.y - H / 2, 0, MAP_H - H), lift: { ...M.lift, up: 0 },
     surv: M.surv.map(o => ({ type: 'survivor', ground: 1, neutral: 1, r: 16, flash: 0, t: 0, flare: 1, x: 0, y: 0, x0: 0, wx: o.x, wy: o.y, wave: o.wave, state: 'dark', prog: 0, life: 1, life0: 1 })),
     guards: M.guards.map(g => ({ g, e: null, wx: g.x, wy: g.y, awake: false })), loose: [],
-    aboard: 0, wave: -1, waveT: 0, huntT: 9, unloadT: 0, trip: 0, leaveT: 0, homeT: 0, vx: 0, vy: 0, mouse: null, stick: null, from: null, land: [],
+    aboard: 0, wave: -1, waveT: 0, huntT: 9, unloadT: 0, trip: 0, homeT: 0, vx: 0, vy: 0, mouse: null, stick: null, from: null, land: [],
   };
   run.total = EV.guards.filter(o => !ET[o.g.type].neutral && !ET[o.g.type].nocount).length;
   SCROLL = 0; P.x = EV.lift.x - EV.cx; P.y = EV.lift.y - EV.cy;
@@ -231,11 +231,12 @@ function evacUpdate(dt) {
     }
   }
   if (!EV.aboard || !home) EV.trip = 0;
-  // ---- everyone accounted for: hold on the pad to leave, or stay out and finish off the guards
+  // ---- everyone accounted for: the hunter arrives, and the lift leaves once it is shot down
   if (live && !lit && !dark && !EV.aboard) {
-    if (!EV.done) { EV.done = true; banner = { a: 'EVERYONE IS OUT', b: 'Hold over the lift to leave', t: 2.6 }; }
-    EV.leaveT = home ? EV.leaveT + dt : 0;
-    if (EV.leaveT > 3) { run.endT = 2.8; banner = { a: 'LIFT AWAY', b: `${run.rescued} of ${LV.survivors} survivors safe`, t: 2.6 }; SND.takeoff(); }
+    if (!EV.boss) evacBoss(); // the lift can't leave with this on its tail: bosses.js
+  }
+  if (EV.boss && EV.boss.dead && !EV.away && run.endT > 0) {
+    EV.away = true; banner = { a: 'LIFT AWAY', b: `${run.rescued} of ${LV.survivors} survivors safe`, t: 2.6 }; SND.takeoff(); sbDown('evac');
   }
   // ---- wake guards near the view, put far ones back to sleep
   for (const o of EV.guards) {
@@ -253,7 +254,7 @@ function evacUpdate(dt) {
     }
   }
   // ---- hunters: the Legion sends squads after you, faster when you are carrying people
-  if (live && (EV.huntT -= dt * (1 + .15 * EV.aboard)) <= 0) {
+  if (live && !EV.boss && (EV.huntT -= dt * (1 + .15 * EV.aboard)) <= 0) {
     EV.huntT = (10 - LV.s * .9) / (1 + (LV.tier || 0) * .25) + rand(0, 2.5);
     if (enemies.filter(e => e.hunter).length < 5 + LV.s * 1.5) {
       const kinds = [['scout', 3], ['diver', 2], ['fighter', 1]]; if (LV.s >= 2) kinds.push(['heli', 2], ['diver', 3], ['fighter', 2]); if (LV.s >= 4) kinds.push(['fighter', 2], ['splitter', 1]);
@@ -369,6 +370,7 @@ function drawLift() {
   ctx.restore();
 }
 function evacHud() { // saved so far, how many the mission needs, and the seats
+  if (EV.boss) return true;
   const n = seats(), w = 254, x = W / 2 - w / 2, y = 88, full = EV.aboard >= n;
   panel(x, y, w, 30, 7);
   ctx.font = '800 11px Orbitron, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = run.rescued >= evNeed() ? '#4cdf8a' : MODES.evac.c;
@@ -417,6 +419,7 @@ function evacOver() {
   const L = EV.lift, full = EV.aboard >= seats();
   const marks = [{ wx: L.x, wy: L.y, c: full && Math.floor(gameT * 4) % 2 ? '#eafff3' : '#5ad8ff', label: 'LIFT', k: 1, big: true }];
   for (const o of EV.surv) if (o.state === 'lit') { const k = clamp(o.life / o.life0, 0, 1); marks.push({ wx: o.wx, wy: o.wy, c: flareCol(k), label: String(Math.ceil(o.life)), k, blink: k < .25 && Math.floor(gameT * 5) % 3 === 0 }); }
+  if (EV.boss && !EV.boss.dead) marks.push({ wx: EV.boss.x + EV.cx, wy: EV.boss.y + EV.cy, c: '#ff4fd8', label: 'BOSS', k: clamp(EV.boss.hp / EV.boss.maxHp, 0, 1), big: true });
   drawMarks(marks);
   // map
   const w = 92, h = Math.round(w * MAP_H / MAP_W), x = W - 104, y = 60, q = w / MAP_W;
@@ -427,7 +430,6 @@ function evacOver() {
   dot(L.x, L.y, 4, '#5ad8ff');
   for (const o of EV.surv) if (o.state === 'lit') { const k = o.life / o.life0; dot(o.wx, o.wy, 3 + (k < .25 ? Math.sin(gameT * 12) : 0), flareCol(k)); }
   if (!P.dead) { ctx.save(); ctx.translate(x + (P.x + EV.cx) * q, y + (P.y + EV.cy) * q); ctx.rotate(P.rot); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(3.5, 4); ctx.lineTo(-3.5, 4); ctx.closePath(); ctx.fill(); ctx.restore(); }
-  if (EV.done && EV.leaveT > 0 && run.endT <= 0) { ctx.textAlign = 'center'; ctx.fillStyle = '#4cdf8a'; ctx.font = '800 16px Orbitron, sans-serif'; ctx.fillText(`LIFT LEAVES IN ${Math.ceil(3 - EV.leaveT)}`, W / 2, H * .36 + 140); }
   if (EV.stick) {
     ctx.strokeStyle = 'rgba(220,235,250,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(EV.stick.x, EV.stick.y, 62, 0, 7); ctx.stroke();
     ctx.fillStyle = 'rgba(220,235,250,.28)'; ctx.beginPath(); ctx.arc(EV.stick.px, EV.stick.py, 24, 0, 7); ctx.fill();
@@ -441,7 +443,7 @@ PLAY.evac = {
     else if (prev && (!EV.from || EV.from.id !== pointer)) EV.from = { id: pointer, x: prev.x, y: prev.y }; // the stick centres where the finger landed
     return true;
   },
-  hold: () => true,          // no vanguard: the mission ends when the lift leaves
+  hold: () => true,          // its own boss (bosses.js), not the vanguard
   gone: () => false,         // guards are put to sleep instead of dropped at the screen edge
   allies: () => true,        // nothing to escort, and the ground must not start scrolling again
   pickup(p, dt) { const k = Math.pow(.12, dt); p.vx *= k; p.vy *= k; return true; }, // stars settle where they fall

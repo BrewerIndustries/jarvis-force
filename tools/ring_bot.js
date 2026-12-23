@@ -1,6 +1,7 @@
 // Balance check for Defend (ring) missions. Load in the local preview, then e.g.
 //   RINGBOT(5, 0, { up: .25, diff: 1 })  -> camp hull left, hull hits, kills, rescues, and what got through
-// (mission index 5 / 12 / 18, tier; up = share of every upgrade bought; diff 0-2; react = seconds between decisions).
+// (mission index 5 / 12 / 18, tier; up = share of every upgrade bought; diff 0-2; react = seconds between decisions,
+// wobble = how far off, in radians, it may steer).
 // The bot swings to the drone that will reach the camp first, then to shooters, then to survivors and loot. It does
 // not dodge. It stops when the airlift is done (or the mission fails) and restores the save. Pass idle: true to never move.
 window.RINGBOT = function (L, tier, o = {}) {
@@ -24,7 +25,7 @@ window.RINGBOT = function (L, tier, o = {}) {
           sc -= turn * 22; if (sc > bs) { bs = sc; best = e.ra; }
         }
         for (const p of pickups) { const a = Math.atan2(p.y - RING.y, p.x - RING.x), sc = 20 - Math.abs(angDiff(a, ring.a)) * 22; if (sc > bs) { bs = sc; best = a; } }
-        if (best != null) ring.want = best;
+        if (best != null) ring.want = best + (Math.random() - .5) * 2 * (o.wobble || 0);
       }
       JF.update(dt); hull = ring ? Math.max(0, ring.camp.hp / ring.camp.max) : hull;
     }

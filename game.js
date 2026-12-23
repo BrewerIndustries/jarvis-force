@@ -1847,7 +1847,7 @@ function drawObjective() {
   hook('hud');
 }
 function objectivePlate(txt, k, c) { // k: 0..1 draws a health bar, null leaves it out
-  const w = 190, x = W / 2 - w / 2, y = 92;
+  const w = 190, x = W / 2 - w / 2, y = boss && !boss.dead ? 122 : 92; // clear of the boss plate
   panel(x, y, w, k == null ? 24 : 32, 7);
   ctx.fillStyle = c; ctx.font = '800 11px Orbitron, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(txt, W / 2, y + 16);
   if (k != null) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x + 12, y + 22, w - 24, 4); ctx.fillStyle = k > .35 ? c : '#ff5a4f'; ctx.fillRect(x + 12, y + 22, (w - 24) * clamp(k, 0, 1), 4); }
@@ -1883,6 +1883,7 @@ const aim = e => {
 function hurtEnemy(e, d, silent) {
   if (e.dead || e.nohit) return;
   d = hook('hit', e, d) ?? d;
+  if (e.soak) d = e.soak(e, d);
   if (Math.random() < ST.crit) { d *= 2; if (!silent && Math.random() < .3) texts.push({ x: e.x + rand(-10, 10), y: e.y - 10, s: 'CRIT', c: '#ffd34d', t: .5, sz: 14 }); }
   if (ST.od) d *= 1 + ST.od * Math.min(run.combo, 40) / 40;
   if (e.boss && e.armored) { // parts still standing: the core shrugs most of it off
@@ -2351,6 +2352,7 @@ function updEnemy(e, dt) {
     if (Math.random() < dt * 7) parts.push({ kind: 'smoke', x: e.x + rand(-e.r * .5, e.r * .5), y: e.y + rand(-e.r * .3, e.r * .4), vx: rand(-12, 12), vy: rand(-18, 6), t: .75, max: .75, sz: rand(5, 10), grow: 16, drag: .95 });
     if (e.hp < e.maxHp * .2 && Math.random() < dt * 9) parts.push({ kind: 'ember', x: e.x + rand(-e.r * .4, e.r * .4), y: e.y, vx: rand(-20, 20), vy: rand(-30, 10), t: .5, max: .5, sz: 1.8, c: '#ffb347', g: 120, drag: .97 });
   }
+  if (e.upd) return e.upd(e, dt); // a level type's own boss flies itself: bosses.js
   if (e.boss) return updBoss(e, dt);
   if (e.type === 'bpart') return updPart(e, dt);
   if (hook('enemy', e, dt)) { if (e.dead) return; }
@@ -2697,6 +2699,7 @@ const BANKS = new Set(['scout', 'fighter', 'gunship', 'diver', 'bomber', 'sniper
 const JETS = { scout: [[0, -.38, 10]], diver: [[0, -.4, 10]], fighter: [[-.16, -.4, 10], [.16, -.4, 10]], gunship: [[-.2, -.42, 13], [.2, -.42, 13]], bomber: [[-.22, -.42, 14], [.22, -.42, 14]], sniper: [[0, -.4, 9]] };
 const turnTo = e => { if (e.rot && BANKS.has(e.type)) ctx.rotate(e.rot); }; // ground units and carriers stay square
 function drawEnemy(e) {
+  if (e.paint) return e.paint(e);
   if (e.type === 'bpart') return; // drawn by its boss, on top of the hull
   if (hook('draw', e)) return;
   rasterFlash = e.flash > 0 ? e.flash : 0;
@@ -2924,6 +2927,7 @@ function gear(x, y, r, c, rot) {
   ctx.restore();
 }
 function drawBoss(e) {
+  if (e.paint) return e.paint(e);
   rasterFlash = e.flash > 0 ? e.flash * .6 : 0;
   try { drawBoss0(e); } finally { rasterFlash = 0; }
   if (e.parts) for (const q of e.parts) if (!q.dead) drawPart(q); // bolted on top of the hull
@@ -3103,7 +3107,7 @@ function drawCine() {
   ctx.fillStyle = 'rgba(8,10,16,.72)'; ctx.fillRect(0, y - 46, W, 92);
   ctx.fillStyle = cine.major ? '#ff4fd8' : '#ff9a3d'; ctx.fillRect(0, y - 46, W, 3); ctx.fillRect(0, y + 43, W, 3);
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#ff6a5f'; ctx.font = '700 13px Orbitron, sans-serif'; ctx.fillText(cine.major ? '— SECTOR COMMANDER —' : '— VANGUARD —', W / 2, y - 22);
+  ctx.fillStyle = '#ff6a5f'; ctx.font = '700 13px Orbitron, sans-serif'; ctx.fillText(cine.major ? '— SECTOR COMMANDER —' : cine.tag || '— VANGUARD —', W / 2, y - 22);
   ctx.fillStyle = '#ffffff'; ctx.font = '900 34px Orbitron, sans-serif'; ctx.fillText(cine.name, W / 2, y + 12);
   ctx.fillStyle = '#c9d6e6'; ctx.font = 'italic 600 17px Rajdhani, sans-serif'; ctx.fillText(cine.sub, W / 2, y + 34);
   ctx.restore();
@@ -3173,19 +3177,20 @@ function drawHUD() {
     keyBadge(ax - 40, ay - 22, { key: 'E', pad: 'X' }[inputMode]);
   }
   // boss bar: name plate plus a segmented hull readout
-  if (boss && !boss.dead && boss.y > 0) {
-    panel(40, 86, W - 80, 30, 8);
-    const k = clamp(boss.hp / boss.maxHp, 0, 1);
-    ctx.fillStyle = 'rgba(16,34,52,.9)'; ctx.fillRect(48, 104, W - 96, 7);
-    const bgr = ctx.createLinearGradient(48, 0, W - 48, 0);
+  if (boss && !boss.dead && (boss.y > 0 || boss.barR)) {
+    const R = boss.barR || W - 40, mid = (40 + R) / 2; // a boss may shorten its plate to leave room for a map
+    panel(40, 86, R - 40, 30, 8);
+    const k = clamp(boss.total ? boss.total() : boss.hp / boss.maxHp, 0, 1);
+    ctx.fillStyle = 'rgba(16,34,52,.9)'; ctx.fillRect(48, 104, R - 56, 7);
+    const bgr = ctx.createLinearGradient(48, 0, R - 8, 0);
     bgr.addColorStop(0, '#ff8a3d'); bgr.addColorStop(.6, '#ff5a4f'); bgr.addColorStop(1, '#c62b3c');
-    ctx.fillStyle = bgr; ctx.fillRect(48, 104, (W - 96) * k, 7);
-    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(48 + (W - 96) * k - 2, 103, 2, 9);
+    ctx.fillStyle = bgr; ctx.fillRect(48, 104, (R - 56) * k, 7);
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(48 + (R - 56) * k - 2, 103, 2, 9);
     ctx.fillStyle = '#f4f9ff'; ctx.font = '700 11px Orbitron, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(boss.name, W / 2, 99);
+    ctx.fillText(boss.name, mid, 99);
     if (boss.parts) { // one pip per part; grey plate icon while the core is armoured
       const n = boss.parts.length;
-      for (let i = 0; i < n; i++) { const q = boss.parts[i], x = W - 60 - (n - 1 - i) * 11; ctx.fillStyle = q.dead ? 'rgba(255,255,255,.15)' : '#ff4fd8'; ctx.beginPath(); ctx.arc(x, 95, 3.5, 0, 7); ctx.fill(); }
+      for (let i = 0; i < n; i++) { const q = boss.parts[i], x = R - 20 - (n - 1 - i) * 11; ctx.fillStyle = q.dead ? 'rgba(255,255,255,.15)' : '#ff4fd8'; ctx.beginPath(); ctx.arc(x, 95, 3.5, 0, 7); ctx.fill(); }
       ctx.font = '800 8px Orbitron, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = boss.armored ? '#9fb4c8' : '#ff6a5f';
       ctx.fillText(boss.armored ? 'ARMOURED' : 'EXPOSED', 50, 98);
     }
@@ -3760,18 +3765,18 @@ function buildHowto() {
   <h4>🎮 Controls</h4><p><b>Move:</b> arrow keys or WASD, drag on touch, or the left stick.<br><b>EMP</b> (clears every bullet, damages every drone): <b>Space</b> or <b>B</b>, the EMP button on touch, or <b>A</b> / RB on a controller.<br><b>Ship ability</b> (recharges on its own): <b>E</b>, <b>Q</b> or <b>Shift</b>, the ring button above the EMP on touch, or <b>X</b> / LB on a controller.<br><b>Pause:</b> Esc or P, or Start. Your guns fire automatically.</p>
   <h4>★ Shoot down Legion drones</h4><p>Every drone drops stars. Bigger drones drop more, and later sectors pay better.</p>
   <h4>⛓️ Kill chains</h4><p>Keep destroying drones quickly and your star multiplier climbs to ×3. A chain of 10 or more also pays a bonus at the end.</p>
-  <h4>🛡️ Defend missions</h4><p>You circle the survivor camp on a ring with your guns facing outward. Steer toward the side you want to cover and the jet swings round to it. Red arrows at the edge show where the next wave is coming from, green ones are survivors and gold ones are crates. Anything that gets past the ring hits the camp, so hold out until the airlift.</p>
+  <h4>🛡️ Defend missions</h4><p>You circle the survivor camp on a ring with your guns facing outward. Steer toward the side you want to cover and the jet swings round to it. Red arrows at the edge show where the next wave is coming from, green ones are survivors and gold ones are crates. Anything that gets past the ring hits the camp, so hold out until the airlift. Then the <b>Encircler</b> comes: break its cannon while it charges, and swing to the far side when it raises its shield.</p>
   <h4>🛟 Rescue survivors</h4><p>Hover over the SOS rafts for about a second. Every survivor you rescue pays stars.</p>
-  <h4>🚚 Escort missions</h4><p>The convoy drives itself. Fly up the screen to scout ahead and clear roadblocks and mines, or drop to the bottom to fall back behind the trucks and stop raiders. The strip on the left shows the whole road.</p>
-  <h4>🌙 Night raids</h4><p>Your guns stay quiet until you fire: hold <b>F</b> or the mouse button, the FIRE button on touch, or <b>B</b> / RT on a controller. Fly up the screen to advance and hang back to wait. Keep out of the light cones, and if something spots you, shoot it before it radios in. Destroy the marked targets, and never raise the alarm for a big bonus.</p>
-  <h4>🚁 Evacuation missions</h4><p>An open map you can fly in any direction. Your guns point where you fly and swing onto drones ahead of you. Markers at the screen edge show each flare and the seconds it has left. Hover to winch a survivor aboard, then drop them at the lift. You have ${SEATS} seats, every passenger slows you down, and a fuller load pays more per head. Save at least half. On touch, drag from anywhere to steer. When everyone is out, hold over the lift to leave.</p>
+  <h4>🚚 Escort missions</h4><p>The convoy drives itself. Fly up the screen to scout ahead and clear roadblocks and mines, or drop to the bottom to fall back behind the trucks and stop raiders. The strip on the left shows the whole road. At the end the <b>Juggernaut</b> blocks the way: wreck it from the back, shoot the mines it drops, and stop it when it tries to ram the trucks.</p>
+  <h4>🌙 Night raids</h4><p>Your guns stay quiet until you fire: hold <b>F</b> or the mouse button, the FIRE button on touch, or <b>B</b> / RT on a controller. Fly up the screen to advance and hang back to wait. Keep out of the light cones, and if something spots you, shoot it before it radios in. Destroy the marked targets, and never raise the alarm for a big bonus. The <b>Nightwatch</b> guards the way out: shoot it from the dark, then move, because its lights swing to where you fired. Once it sees you its shutters close until you lose it.</p>
+  <h4>🚁 Evacuation missions</h4><p>An open map you can fly in any direction. Your guns point where you fly and swing onto drones ahead of you. Markers at the screen edge show each flare and the seconds it has left. Hover to winch a survivor aboard, then drop them at the lift. You have ${SEATS} seats, every passenger slows you down, and a fuller load pays more per head. Save at least half. On touch, drag from anywhere to steer. When everyone is out, the <b>Bloodhound</b> attacks: step out of its charge, then hit it from behind.</p>
   <h4>📦 Supply caches</h4><p>Shoot the gold crates on the ground. They burst with stars and often hull repairs.</p>
   <h4>🎖️ Five medals per mission</h4><p>Destroy 70%, destroy 100%, rescue everyone, take no hull damage (your shield doesn't count), and collect 90% of the stars. Each medal pays once, and all five pay a jackpot.</p>
   <h4>🛩️ Build new ships</h4><p>Missions marked 🔩 hide a blue salvage crate. Shoot it open and grab the part before it drifts away. Collect all 4 parts (Wings, Engine, Cockpit, Reactor) and Jarvis assembles a new ship for your Fleet. Each ship has its own strengths and trade-offs, and some parts only appear on Mk II or Mk III runs.</p>
   <h4>⚠️ The Legion adapts</h4><p>If your jet is far stronger than a mission expects, the drones up-armour to match, and they load heavier rounds against a very tough hull. Upgrades still win fights faster; they just can't trivialise them. Gold-ringed <b>elite</b> drones are tougher and fire faster, but pay double stars.</p>
   <h4>🔱 Mk II and Mk III tiers</h4><p>Earn every medal on a mission to unlock its next tier. It's the same mission with tougher drones, heavier fire, extra waves and bigger payouts. Each tier adds a new medal: Mk II asks for <b>no EMP used</b>, and Mk III also asks for a <b>30-kill chain</b>. That's 18 medals per mission.</p>
   <h4>✨ Star Rush stages</h4><p>Beat a sector boss to unlock its Star Rush: a bonus stage with no enemy fire and stars everywhere. Replay it as often as you like.</p>
-  <h4>🏁 Speed Runs</h4><p>Clear a sector's second mission to open its Speed Run: a side-scrolling race against the clock. Every ring makes you faster and adds time; a miss slows you down. Your guns and rockets never stop, and everything you wreck bursts into stars. Six rings charge a <b>boost</b> (the ship ability button) that smashes through anything. Three medals each: finish, 90% of the rings, and beat par time.</p>
+  <h4>🏁 Speed Runs</h4><p>Clear a sector's second mission to open its Speed Run: a side-scrolling race against the clock. Every ring makes you faster and adds time; a miss slows you down. Your guns and rockets never stop, and everything you wreck bursts into stars. Six rings charge a <b>boost</b> (the ship ability button) that smashes through anything. Three medals each: finish, 90% of the rings, and beat par time. Your time is banked at the line, then you chase the <b>Black Comet</b> for a bonus: shoot out its engines before the clock runs down.</p>
   <h4>📅 Daily check-in</h4><p>Open the game every day for a growing bonus, up to 7 days.</p>
   <h4>🏅 Commendations</h4><p>${ACH.length} one-time achievements with big star rewards.</p>
   <h4>🔧 Salvage Scanner and difficulty</h4><p>Upgrade the Salvage Scanner and fly on Pilot or Ace for bigger multipliers. You keep every star even if you get shot down.</p>`;

@@ -7,7 +7,7 @@
 <title>Jarvis Force</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=35">
+<link rel="stylesheet" href="style.css?v=36">
 </head>
 <body>
 <div id="stage">
@@ -115,14 +115,15 @@
   <div id="toasts"></div>
 </div>
 <!-- bump ?v= on every deploy: Pages caches scripts for 10 minutes, which strands playtesters on an old build -->
-<script src="audio.js?v=35"></script>
-<script src="story.js?v=35"></script>
-<script src="game.js?v=35"></script>
-<script src="road.js?v=35"></script>
-<script src="night.js?v=35"></script>
-<script src="ring.js?v=35"></script>
-<script src="speedrun.js?v=35"></script>
-<script src="evac.js?v=35"></script>
+<script src="audio.js?v=36"></script>
+<script src="story.js?v=36"></script>
+<script src="game.js?v=36"></script>
+<script src="road.js?v=36"></script>
+<script src="night.js?v=36"></script>
+<script src="ring.js?v=36"></script>
+<script src="speedrun.js?v=36"></script>
+<script src="evac.js?v=36"></script>
+<script src="bosses.js?v=36"></script>
 <script>/* the menu build tag shows the game.js version that actually loaded, so it can never lag the ?v= bump */ (function () { var m = /[?&]v=(\d+)/.exec((document.querySelector('script[src*="game.js"]') || {}).src || ''); var t = document.querySelector('.build-tag'); if (m && t) t.textContent = 'dev build ' + m[1]; })();</script>
 </body>
 </html>

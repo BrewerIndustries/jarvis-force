@@ -25,7 +25,6 @@ CHATTER.roadblock = [['B', 'Roadblock! We are parked and I do NOT like parked!']
 CHATTER.roadclear = [['B', 'Road\'s open before we even got there! You\'re spoiling us!'], ['B', 'Nothing but smoke and daylight ahead. Keep it up, flyboy!']];
 CHATTER.raiders = [['B', 'Tanks in my mirrors! Drop back, drop back!'], ['B', 'Somebody\'s tailgating us with a CANNON!']];
 CHATTER.trucklost = [['B', 'We lost a truck! Everybody else, keep rolling!'], ['J', 'One truck down. Please do not let there be another.']];
-CHATTER.delivered = [['B', 'We\'re through the gate! Go swat whatever that big thing is!']];
 
 let road = null;
 
@@ -43,7 +42,7 @@ PLAY.escort = {
     const { s, L, tier } = lv, len = Math.round(TRUCK_V * (lv.len - 6));
     const items = [], raids = [], tl = lv.tl;
     const nB = 2 + (s >= 2 ? 1 : 0) + (s >= 5 ? 1 : 0);
-    const line = { len, p1: R() * 6.28, p2: R() * 6.28 };
+    const line = { len: 1e6, goal: len, p1: R() * 6.28, p2: R() * 6.28 };
     road = line; // roadX needs the route while it is being laid out
     const blocks = [];
     for (let i = 0; i < nB; i++) {
@@ -77,7 +76,7 @@ PLAY.escort = {
     for (let i = 0; i < nR; i++) raids.push({ d: len * (.4 + (nR > 1 ? .42 * i / (nR - 1) : .1)), w: 'raiders', n: 2 + (s >= 5 ? 1 : 0) + (tier > 1 ? 1 : 0) });
     items.sort((a, b) => a.d - b.d); raids.sort((a, b) => a.d - b.d);
     lv.route = { ...line, items, raids, blocks };
-    lv.tl = []; // raids are called in as the convoy drives; hold() keeps the boss back until it is through the gate
+    lv.tl = []; // raids are called in as the convoy drives; the convoy meets its own boss at the end of the route
   },
 
   start() {
@@ -93,7 +92,7 @@ PLAY.escort = {
 
   // whoever is after the convoy keeps firing wherever it is; the rest only fight on screen
   enemy(e, dt) {
-    if (e.boss || road.done) { e.inRange = undefined; return false; }
+    if (road.done) { e.inRange = undefined; return false; }
     // drones break off once they have flown past the lead truck; only raiders attack from behind
     e.inRange = e.y > 20 && e.y < (e.mv === 'raider' ? YB : e.ally ? Math.max(H * .72, roadY(road.lead) - 20) : H * .72);
     if (e.mv !== 'raider') return false;
@@ -106,7 +105,7 @@ PLAY.escort = {
   pre(dt) {
     stashTerrain();
     if (road.done) {
-      road.camV += (70 - road.camV) * Math.min(1, dt * 1.6); SCROLL = Math.abs(road.camV - 70) < .3 ? 70 : road.camV;
+      road.camV += (300 - road.camV) * Math.min(1, dt * 1.6); SCROLL = road.camV; // off through the gate
       road.cam += SCROLL * dt; road.v = SCROLL; return;
     }
     const block = road.marks.find(m => m.up && m.d > road.lead);
@@ -119,10 +118,10 @@ PLAY.escort = {
     } else road.halt = 0;
 
     const y = P.dead ? HOME : P.y;
-    const push = y < H * .55 ? 260 * clamp((H * .55 - y) / (H * .55 - MIN_Y - 10), 0, 1) : y > H * .86 ? -300 * clamp((y - H * .86) / (H * .08), 0, 1) : 0;
+    const push = road.boss ? clamp((road.lead + JUG.cam - road.cam) * 1.6, -280, 220) : y < H * .55 ? 260 * clamp((H * .55 - y) / (H * .55 - MIN_Y - 10), 0, 1) : y > H * .86 ? -300 * clamp((y - H * .86) / (H * .08), 0, 1) : 0;
     road.camV += (road.v + push - road.camV) * Math.min(1, dt * 5);
     const c0 = road.cam;
-    road.cam = clamp(road.cam + road.camV * dt, road.lead - BEHIND, Math.min(road.lead + AHEAD, Math.max(road.len + 60, road.lead)));
+    road.cam = clamp(road.cam + road.camV * dt, road.lead - BEHIND, Math.min(road.lead + AHEAD, Math.max(road.goal, road.lead) + JUG.cam));
     SCROLL = (road.cam - c0) / Math.max(dt, 1e-3); road.camV = clamp(road.camV, SCROLL - 60, SCROLL + 60);
 
     // the fight goes on wherever the trucks are, even off the bottom of the screen
@@ -181,12 +180,8 @@ PLAY.escort = {
     while (road.raids.length && road.raids[0].d <= road.lead) callRaid(road.raids.shift());
     if (road.halt && (road.haltT -= dt) <= 0) { road.haltT = 8.5; callRaid({ w: Math.random() < .6 ? 'divers' : 'vee', n: 1 + Math.floor(Math.random() * 1e6), extra: true }); } // sitting ducks draw a crowd
 
-    if (road.lead >= road.len && live.length) {
-      road.done = true; LV.tl = []; LV.len = Math.min(LV.len, levelT); YB = H;
-      road.camV = SCROLL;
-      const n = live.length; for (const a of live) a.safe = true;
-      banner = { a: 'CONVOY THROUGH', b: n === 3 ? 'All three trucks made the gate' : `${n} of 3 trucks made the gate`, t: 2.6 }; SND.rescue(); chatter('delivered', 1, true);
-    }
+    if (!road.boss && road.lead >= road.goal && live.length) roadBoss(); // one last thing in the way: bosses.js
+    if (road.boss && road.boss.dead) roadBossDown();
     return true;
   },
 
@@ -208,7 +203,7 @@ PLAY.escort = {
     if (road.done) return true;
     const live = allies.filter(a => !a.dead), M = MODES.escort, hot = road.hurtT > 0 && Math.floor(gameT * 7) % 2 === 0;
     // one bar per truck
-    const w = 200, x = W / 2 - w / 2, y = 92;
+    const w = 200, x = W / 2 - w / 2, y = road.boss ? 122 : 92;
     panel(x, y, w, 34, 7);
     ctx.textAlign = 'center'; ctx.font = '800 11px Orbitron, sans-serif'; ctx.fillStyle = hot ? '#ff5a4f' : M.c;
     ctx.fillText(road.halt ? 'CONVOY HALTED' : road.hurtT > 0 ? 'CONVOY UNDER FIRE' : `CONVOY ${live.length}/3`, W / 2, y + 16);
@@ -218,7 +213,7 @@ PLAY.escort = {
       ctx.fillStyle = k > .35 ? M.c : '#ff5a4f'; ctx.fillRect(bx, y + 23, 56 * k, 5);
     }
     // the route: depot at the top, trucks and jet moving up it
-    const rx = 22, top = 158, h = 300, at = d => top + h * (1 - clamp(d / road.len, 0, 1));
+    const rx = 22, top = 158, h = 300, at = d => top + h * (1 - clamp(d / road.goal, 0, 1));
     panel(8, top - 22, 28, h + 40, 8);
     ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(rx, top); ctx.lineTo(rx, top + h); ctx.stroke();
     ctx.strokeStyle = M.c; ctx.beginPath(); ctx.moveTo(rx, at(road.lead)); ctx.lineTo(rx, top + h); ctx.stroke();

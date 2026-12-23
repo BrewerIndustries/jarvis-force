@@ -53,7 +53,8 @@ supported) and buzz phones that allow `navigator.vibrate`.
 
   Wave height, volcano count and building height grow through each sector, and each mission in a sector has its own
   light (dawn, day, dusk, night).
-  Every mission ends with a boss: a "vanguard" mini-boss on missions 1–3 and a major sector boss on mission 4.
+  Every mission ends with a boss: a major sector boss on mission 4, a "vanguard" mini-boss on the plain missions, and a boss of
+  its own for each mission type (see Mission type bosses).
 - **3 tiers per mission (Mk I / Mk II / Mk III).** Earn every medal on a tier to unlock the next one. It's the same
   mission (same seed) with extra seeded waves layered on, plus tougher drones, heavier and faster fire, and more damage
   (`TIERS` in game.js), with bigger star and medal payouts. Each tier adds a medal: Mk II = *No EMP used*,
@@ -167,8 +168,8 @@ The mission board labels each one.
     fire forward, so you have to drop back below the raiders to hit them. The fight carries on off screen.
   - The strip on the left shows the route: depot, roadblocks, convoy and jet. Markers point to the convoy, raiders or next
     roadblock when they are off screen.
-  - Lose all three trucks and the mission fails. Once the convoy reaches the depot the trucks are safe, the screen goes
-    back to the standard scroller and the vanguard arrives. Every truck delivered pays a bonus.
+  - Lose all three trucks and the mission fails. At the end of the route the Juggernaut
+    blocks the way; beat it and the trucks run through the gate. Every truck delivered pays a bonus.
   - The route (`gen`) is laid out by distance from the mission seed; `SCROLL` is the camera's speed, so terrain follows it
     unchanged. Scenery below the screen is kept in `road.stash` for when the camera comes back.
 
@@ -181,7 +182,7 @@ The mission board labels each one.
   on touch, drag from anywhere. Waves come from every direction, each announced 1.4 s ahead by an arrow at the screen
   edge (red Legion, green survivor, gold crate). Your guns can't reach inside the ring, so anything that slips past
   rams the camp. Pickups gather on the ring for 12 s, and survivors wait there under a 14 s flare. When the airlift
-  timer ends the jet breaks off, scrolling resumes and the vanguard arrives as usual. If the camp falls, the mission fails.
+  timer ends the Encircler arrives, and the camp leaves once it is beaten. If the camp falls, the mission fails.
 - **Evacuation** (1-3, 3-3, 5-1, 6-2): an open-map rescue run in its own file, `evac.js`. See below.
 - **Night raid** (2-1, 3-2, 4-3, 6-1): stealth, in its own file (`night.js`, `PLAY.night`). See below.
 
@@ -193,6 +194,11 @@ The mission board labels each one.
   0.3 s holds Mk I on Pilot and Ace every time, usually with 40-70% of the camp left. It holds Mk II and Mk III on Pilot
   too, except for one loss in four runs of 4-1 Mk II. One deciding
   every 0.6 s holds Mk I on Cadet. A jet that never moves loses the camp every time.
+
+  2-2 on Mk I is gentler (`RING_FIRST` in ring.js) because it's the first ring: fewer waves, one side at a time, slower
+  drones that have less hull and fire less often, and 2 s warnings.
+  A sloppy bot (`{ up: .15, diff: 1, react: 1.6, wobble: .35 }`) keeps 64-91% of the camp; before, it kept 0-14%.
+  Mk II and Mk III of 2-2 and the later missions are unchanged.
 
 **Play styles** (`PLAY` in game.js): a mission type that plays differently lives in its own file and registers hooks for
 movement, aiming, camera zoom, drone movement and drawing. The hook list is in the comment above `PLAY`.
@@ -207,7 +213,7 @@ movement, aiming, camera zoom, drone movement and drawing. The hook list is in t
   plays the same on any loadout.
 - **Marks:** 4 or 5 per raid, 70% needed. They are the only counted kills, so they drive the kill medals and the rank.
 - **The alarm** frees the guns (normal auto-fire) and sends hunter waves for 16 s or more. Standing in a light slows the countdown.
-- **The ending:** never raise the alarm and you slip away with a bonus and no vanguard fight; raise it and the vanguard is waiting.
+- **The ending:** the Nightwatch guards the way out. Never raise the alarm and it starts at 80% health, and the raid pays a bonus.
 - An EMP while hidden is a 5 s blackout instead of a bomb. The Phantom's cloak hides you; Salvo, Chain Lightning and
   Command Strike are loud. Mk III's 30-kill chain medal becomes "Never raise the alarm", and the rank's Chain row is Stealth.
 - Balance (bot, 2026-12-23): all four raids can be finished without an alarm at Mk I and at Mk III. Alarm waves put out two
@@ -215,7 +221,8 @@ movement, aiming, camera zoom, drone movement and drawing. The hook list is in t
 
 #### Evacuation: the rescue run (`evac.js`)
 - **Map:** 3400 x 3800, any direction, with the lift near the middle. Guards sleep until the view comes near, and hunter
-  squads come after you, faster when you carry people. There is no vanguard: the mission ends when the lift leaves.
+  squads come after you, faster when you carry people. When everyone is accounted for the Bloodhound attacks,
+  and the lift leaves once it is shot down.
 - **Rescue:** 12 to 14 survivors light flares in waves of four, the first ones nearest the lift. Hover to winch them up (the flare
   holds meanwhile), then unload on the lift pad. A survivor only counts once unloaded. Three seats (four on the Lifeline), 15% off
   your top speed per passenger, and +25% stars a head for each extra passenger on the trip. Losing more than half fails the mission.
@@ -227,6 +234,30 @@ movement, aiming, camera zoom, drone movement and drawing. The hook list is in t
   about 110 to 120 s and earns close to the old version's stars. Slowed to 75% pace with 0.4 s reactions it still clears all four, losing one or
   two survivors. With no upgrades on Cadet it clears 1-3 seven times in eight.
 
+### Mission type bosses (`bosses.js`)
+Each mission type ends with a boss that is fought with that type's own controls. The plain missions keep their vanguard and the sector
+bosses are unchanged. A boss is an ordinary entry in `enemies` that brings its own `upd`, `paint` and `soak` (damage taken), which
+game.js calls in place of the vanguard's. `styleBoss` sets up the health, name card and music.
+- **Defend: the Encircler** circles the camp outside the ring. It winds up a siege cannon on the camp, and enough damage jams it. Then it
+  hides behind a shield while drones come at the far side. The camp is patched up to at least 60% when it arrives.
+- **Escort: the Juggernaut**, a road train ahead of the trucks. Only the last car can be hurt: mine layer, drone launcher, gun car. The
+  engine then tries to ram the lead truck, and enough damage turns it away.
+- **Evacuation: the Bloodhound** hunts you across the open map. Front armour takes 75% off your damage. It paints a lane, charges down it
+  and overheats, and then takes extra damage from any side. It charges twice in a row below half health.
+- **Night Raid: the Nightwatch** has two searchlights (three from sector 4). A shot from the dark brings the nearest light round to where
+  you fired. If it sees you its shutters close and its guns open until you have been out of the light for a few seconds. An EMP puts
+  its lights out for 5 s. Shots from the dark are counted, so it plays the same on any loadout.
+- **Speed Run: the Black Comet** appears at the finish line, where your time and rings are banked. Shoot out three engines, then the core.
+  Its lane shots cost 1.5 s each and extra rings add time. If the clock runs out it gets away and the race still counts.
+
+Attacks slow down on Cadet, and in sectors 1 and 2 on Mk I (`sbPace`).
+
+Balance check: `tools/style_boss_bot.js` skips straight to a boss. On Mk I Pilot, 8 runs per mission for each of four bots (quick,
+average, slow and sloppy, and one that never dodges): every Defend, Escort, Evacuation and Night Raid boss was beaten. The two faster
+bots always caught the Black Comet; the other two lost it in up to 6 of 8 runs, depending on the sector. On Mk III Ace a quick bot still
+took 0-5 hits a fight, so a hit-free win there is not proven, and the Nightwatch can take it over two minutes in sectors 4 to 6.
+Bots play these better than people do, so treat the figures as a floor on difficulty.
+
 ### Speed Runs (`speedrun.js`)
 One side-scrolling race per sector, on the mission board between the missions and Star Rush. The 24 campaign missions are
 unchanged. `LV.speed` hands `update()`, `render()`, `finishLevel()` and the ability button over to `srUpdate`, `srRender`,
@@ -234,7 +265,7 @@ unchanged. `LV.speed` hands `update()`, `render()`, `finishLevel()` and the abil
 - **Rings** add time (1.05 / .85 / .72 s by difficulty) and throttle. A miss costs throttle and the streak. Small **gold rings** sit
   off the line, add 2.5 s and cost nothing to skip. From sector 3 some rings move. The run fails when the clock hits zero.
 - **Guns** run at double rate with at least three barrels, angled rounds and homing rockets on every jet; upgrades add to that.
-  There is no enemy fire. Flying into a target costs 1.5 s and speed, not hull.
+  There is no enemy fire until the boss. Flying into a target costs 1.5 s and speed, not hull.
 - **Boost** (the ship ability button) charges over six rings, rams through targets and widens the ring catch.
 - **Targets**: Legion drones, fuel-drum walls that chain-explode, ground silos, radars and depots. Wrecks burst into stars, worth
   a quarter of face value (`SR.PAY`) because so many fall.
