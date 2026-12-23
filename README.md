@@ -134,7 +134,8 @@ supported) and buzz phones that allow `navigator.vibrate`.
   (^0.55). Gold-ringed **elite** drones (×1.9 HP, faster fire, ×2 stars) get more common by sector, by tier and when you're over-built.
   A toast and the tier sheet show the threat multiplier when it's high.
 - **3 difficulties**: Cadet (default, gentle) / Pilot (+30% stars) / Ace (+70% stars).
-- **28 Commendations** (one-time star rewards) and a **daily check-in** streak.
+- **6 Speed Runs** (one per sector, unlocked by clearing its second mission). A side-scrolling ring race; see below.
+- **30 Commendations** (one-time star rewards) and a **daily check-in** streak.
 
 ### Story delivery (`story.js`, radio engine in game.js)
 - **Cast** (`CAST`): Jarvis, Mags, Pip, Wren, Boone, the Overseer, Legion Net, Drone 4471, Dr. Osei and the six
@@ -171,6 +172,23 @@ The mission board labels each one.
   dive into it. Each hit does a flat amount, and convoy/camp health grows 45% per sector, because enemy fire scales by
   sector and threat level. Tuned with a bot that fights the attackers first: Mk I passes on Pilot and Ace in every sector,
   with 10–40% left in sectors 5–6.
+
+### Speed Runs (`speedrun.js`)
+One side-scrolling race per sector, on the mission board between the missions and Star Rush. The 24 campaign missions are
+unchanged. `LV.speed` hands `update()`, `render()`, `finishLevel()` and the ability button over to `srUpdate`, `srRender`,
+`srFinish` and `srBoost`; jets, upgrades, rounds, stars, explosions and radio are shared.
+- **Rings** add time (1.05 / .85 / .72 s by difficulty) and throttle. A miss costs throttle and the streak. Small **gold rings** sit
+  off the line, add 2.5 s and cost nothing to skip. From sector 3 some rings move. The run fails when the clock hits zero.
+- **Guns** run at double rate with at least three barrels, angled rounds and homing rockets on every jet; upgrades add to that.
+  There is no enemy fire. Flying into a target costs 1.5 s and speed, not hull.
+- **Boost** (the ship ability button) charges over six rings, rams through targets and widens the ring catch.
+- **Targets**: Legion drones, fuel-drum walls that chain-explode, ground silos, radars and depots. Wrecks burst into stars, worth
+  a quarter of face value (`SR.PAY`) because so many fall.
+- **Medals**, paid once each: finish, 90% of rings, par time. Saved as `save.speed[s] = { t: best time, m: [3 flags] }`.
+- Chains flown here don't count towards the chain commendations, because rings hold a chain open.
+
+Bot check (2026-12-23, Cadet): flying every ring in sector 1 finishes in 40.5 s against a 42 s par; skipping 30% still
+finishes; skipping half runs out of time. Stars per run are about 0.8k / 3.5k / 11k in sectors 1 / 3 / 6, close to Star Rush.
 
 ### Ship abilities (`ABIL` in game.js)
 Each airframe has one ability on a cooldown. The ring button fills as it charges.
@@ -329,6 +347,7 @@ Canvas 2D with a pseudo-3D look; ships, units, bosses, pickups and the ground ar
 - `story.js`: the whole script: cast, scenes, mission radio, boss voices, chatter, data cores (loaded before game.js)
 - `style.css`: UI styling
 - `audio.js`: synthesised sound effects and the procedural march (`SND`)
+- `speedrun.js`: the side-scrolling Speed Runs (loaded after `game.js`)
 - `game.js`: everything else: save (localStorage key `jarvisforce.save.v1`), upgrade/stat tables, seeded
   level generator (`genLevel`, `genRush`), entities and bosses, rendering (all procedural vector art, no assets),
   results/medals, the radio engine, and Jarvis quips.
