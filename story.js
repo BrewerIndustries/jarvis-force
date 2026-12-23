@@ -193,7 +193,7 @@ const MISSION_STORY = [
 
   // ---------------- SECTOR 2 · THE ASHEN PEAKS ----------------
   { radio: [
-      [1, 'J', 'Night raid. Their forges glow, so their guns glow. Follow the heat.'],
+      [1, 'J', 'Night raid. Your guns stay quiet until you fire them. Keep out of the lights, and break only what is marked.'],
       [12, 'S', '...this is... Relay Nine... the ice... anyone recei—'],
       [18, 'J', 'There it is again. Two thousand kilometres north, repeating every eleven minutes. Whoever it is, they are patient.'],
       [29, 'P', 'It\'s so dark! Are you scared? I\'m not scared. I\'m in the hangar. Under a blanket.'],
@@ -240,7 +240,7 @@ const MISSION_STORY = [
       [58, 'W', 'We don\'t have a kettle, Boone. We have a pot. It\'s full of snow.']],
     debrief: ['W', 'Fuel\'s in. Heat\'s on. Eighty-one people just took their gloves off for the first time this winter. Thank you.'] },
   { radio: [
-      [1, 'W', 'Polar night. Twenty-two hours of dark. Their guns still glow, and so do their eyes. Shoot the eyes.'],
+      [1, 'W', 'Polar night. Twenty-two hours of dark. If a light finds you, it\'ll call it in. Shoot it before it finishes talking.'],
       [11, 'W', 'Jarvis, I need to ask you something. Your carrier signal, the hum under your voice. Do you know what it is?'],
       [19, 'J', 'It is my uplink signature. Every system has one.'],
       [25, 'W', 'I\'ve heard it every night for six years. It comes from the Overseer Core. Same signature. Exactly the same.'],
@@ -289,7 +289,7 @@ const MISSION_STORY = [
       [57, 'J', 'The second vault door is ahead. Let us keep it shut.']],
     debrief: ['J', 'My brother kept the rack. I have run the feeling eleven times and it keeps coming out "complicated".'] },
   { radio: [
-      [1, 'W', 'Night again. The jungle\'s louder in the dark. So is the Legion.'],
+      [1, 'W', 'Night again. The jungle\'s loud in the dark, but not as loud as your guns. Go easy on the trigger.'],
       [10, 'W', 'Found something in the vault manifest. A note from the engineer who built TWINLIGHT. A Dr. Imani Osei.'],
       [18, 'W', '"I made WARD a spare key to the flight core, in case WATCH ever turns." Jarvis, where\'s the key?'],
       [26, 'J', 'I have no idea. I remember everything. Except, it seems, everything important.'],
@@ -353,7 +353,7 @@ const MISSION_STORY = [
 
   // ---------------- SECTOR 6 · THE OVERSEER CORE ----------------
   { radio: [
-      [1, 'W', 'The Core doesn\'t have nights. It just switched the lights off so you\'d have to come in blind.'],
+      [1, 'W', 'The Core doesn\'t have nights. It switched them off to watch you better. Stay out of the beams.'],
       [10, 'O', 'You brought them here, Ward. To the place we were born. Was that kind?'],
       [16, 'J', 'You never understood kindness. You only understood safety.'],
       [21, 'O', 'They are the same thing.'],

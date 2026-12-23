@@ -163,14 +163,28 @@ The mission board labels each one.
   for 30 s against waves sent at the camp, then an airlift pays out. If the camp falls, the mission fails.
 - **Evacuation** (1-3, 3-3, 5-1, 6-2): three extra survivors, each holding position under a flare that burns for 13 s (a
   ring timer). Rescue at least half or the mission fails. It fails as soon as that can no longer happen.
-- **Night raid** (2-1, 3-2, 4-3, 6-1): the screen is dark apart from your searchlight cone, a pool of light around the
-  jet, muzzle glow on each drone, fire and explosions, and tower searchlights. Enemy bullets are drawn above the
-  darkness, so they are always visible.
+- **Night raid** (2-1, 3-2, 4-3, 6-1): stealth, in its own file (`night.js`, `PLAY.night`). See below.
 
   Only fire aimed at the convoy or camp can damage it (bullets aimed at your jet pass over the ground), along with divers that
   dive into it. Each hit does a flat amount, and convoy/camp health grows 45% per sector, because enemy fire scales by
   sector and threat level. Tuned with a bot that fights the attackers first: Mk I passes on Pilot and Ace in every sector,
   with 10–40% left in sectors 5–6.
+
+#### Night raids (`night.js`)
+- **You set the pace.** The world only scrolls when you fly up the screen (`NIGHT.runY`/`holdY`); hang back and it stops.
+  The route is laid out by distance flown (`nightRoute`), not by time, with the same seeded layout every run.
+- **The guns are quiet until you fire:** hold F, J, the mouse button, the FIRE button (or a second finger), or B / RT on a pad.
+  Rounds reach 400 px. Shots, kills and explosions make noise (the ring), and anything in earshot turns to look.
+- **Searchlights and patrols** have a visible cone. Time in a cone fills the ring round the jet; when it's full that watcher
+  starts to radio in, and you have about 1.5 s to shoot it. Damage to watchers and marks is counted in shots, so stealth
+  plays the same on any loadout.
+- **Marks:** 4 or 5 per raid, 70% needed. They are the only counted kills, so they drive the kill medals and the rank.
+- **The alarm** frees the guns (normal auto-fire) and sends hunter waves for 16 s or more. Standing in a light slows the countdown.
+- **The ending:** never raise the alarm and you slip away with a bonus and no vanguard fight; raise it and the vanguard is waiting.
+- An EMP while hidden is a 5 s blackout instead of a bomb. The Phantom's cloak hides you; Salvo, Chain Lightning and
+  Command Strike are loud. Mk III's 30-kill chain medal becomes "Never raise the alarm", and the rank's Chain row is Stealth.
+- Balance (bot, 2026-12-23): all four raids can be finished without an alarm at Mk I and at Mk III. Alarm waves put out two
+  to four times the fire of an ordinary stretch.
 
 ### Ship abilities (`ABIL` in game.js)
 Each airframe has one ability on a cooldown. The ring button fills as it charges.
@@ -329,6 +343,7 @@ Canvas 2D with a pseudo-3D look; ships, units, bosses, pickups and the ground ar
 - `story.js`: the whole script: cast, scenes, mission radio, boss voices, chatter, data cores (loaded before game.js)
 - `style.css`: UI styling
 - `audio.js`: synthesised sound effects and the procedural march (`SND`)
+- `night.js`: the Night Raid play style (loaded after game.js, registered in `PLAY`)
 - `game.js`: everything else: save (localStorage key `jarvisforce.save.v1`), upgrade/stat tables, seeded
   level generator (`genLevel`, `genRush`), entities and bosses, rendering (all procedural vector art, no assets),
   results/medals, the radio engine, and Jarvis quips.
