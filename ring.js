@@ -5,6 +5,11 @@
    Plugs into game.js through the play-style hooks (see PLAY there). */
 const RING = { x: W / 2, y: 470, r: 180, z: .82, warn: 1.4, keySpin: 3.2, ptrSpin: 5 };
 const RING_CAMP = { r: 74, hp: 300 }; // hp grows 45% per sector and 25% per tier, as enemy fire does
+// 2-2 on Mk I is where you learn the ring: fewer waves from one side at a time, slower and softer drones that
+// fire less often, and longer warnings. Everything else flies at full strength.
+const RING_FULL = { gap: 1, hp: .9, pace: 1, fire: 1, warn: RING.warn, pincers: true };
+const RING_FIRST = { gap: 1.2, hp: .6, pace: .87, fire: 1.4, warn: 2, pincers: false };
+const ringEase = lv => lv.L === 5 && !lv.tier ? RING_FIRST : RING_FULL;
 // what a drone does to the camp if it gets through
 const RING_CRASH = { scout: 12, mini: 6, diver: 20, fighter: 22, splitter: 26, mine: 24, heli: 20, gunship: 40, sniper: 20, bomber: 30 };
 const TAU = Math.PI * 2;
@@ -34,21 +39,22 @@ function ringWave(tl, w, t, a, R, s) {
   }
 }
 function ringGen(lv, R) {
-  const { s, tier, len } = lv, first = 6;
+  const { s, tier, len } = lv, first = 6, ez = ringEase(lv);
   // keep the mission's survivors, caches and crates, now arriving from any side; the waves are all new
   const extras = lv.tl.filter(e => e.type === 'survivor' || e.type === 'cache' || e.type === 'salvage');
   extras.forEach(e => { e.t = first + 1 + clamp(e.t / len, 0, 1) * (len - first - 22); e.a = R() * TAU; });
   const tl = extras, pool = ['vee', 'vee', 'spiral', 'fighters', 'helis', 'mines', 'divers', 'gunship'];
-  if (s >= 1) pool.push('splitters', 'tanks', 'divers');
+  if (ez === RING_FIRST) pool.splice(pool.indexOf('gunship'), 1);
+  else if (s >= 1) pool.push('splitters', 'tanks', 'divers');
   if (s >= 2) pool.push('snipers', 'fighters', 'bomber');
   if (s >= 4) pool.push('gunship', 'splitters');
   const deck = []; // deal the pool like cards, so no wave type repeats itself for long
   const deal = () => { if (!deck.length) deck.push(...pool); return deck.splice(Math.floor(R() * deck.length), 1)[0]; };
   let a = R() * TAU, n = 0;
-  for (let t = first; t < len - 7; t += Math.max(2, 3.1 - s * .22) + R() * .7, n++) {
+  for (let t = first; t < len - 7; t += (Math.max(2, 3.1 - s * .22) + R() * .7) * ez.gap, n++) {
     a += (R() < .5 ? -1 : 1) * (1 + R() * 1.7); // always a different side from the last one
     ringWave(tl, n < 2 ? 'vee' : deal(), t, a, R, s);
-    if (t > len * .4 && n % 3 === 0) ringWave(tl, 'vee', t + .5, a + Math.PI, R, s); // pincers, late on
+    if (ez.pincers && t > len * .4 && n % 3 === 0) ringWave(tl, 'vee', t + .5, a + Math.PI, R, s); // pincers, late on
   }
   const R2 = rng(lv.L * 7919 + 13 + tier * 101), more = Math.round(len / 6 * TIERS[tier].extra);
   for (let i = 0; i < more; i++) ringWave(tl, pool[Math.floor(R2() * pool.length)], first + 3 + R2() * (len - first - 11), R2() * TAU, R2, s);
@@ -60,7 +66,7 @@ function ringStart() {
   const hp = RING_CAMP.hp * (1 + LV.s * .45) * (1 + (LV.tier || 0) * .25);
   const camp = { kind: 'camp', x: RING.x, y: -110, hw: RING_CAMP.r * .8, hh: RING_CAMP.r * .8, hp, max: hp };
   allies.push(camp);
-  ring = { phase: 'in', a: Math.PI / 2, r: RING.r, want: null, vx: 0, vy: 0, q: [], camp, hold: null, dash: 0, hit: 0 };
+  ring = { ease: ringEase(LV), phase: 'in', a: Math.PI / 2, r: RING.r, want: null, vx: 0, vy: 0, q: [], camp, hold: null, dash: 0, hit: 0 };
 }
 
 /* ---- every frame */
@@ -152,7 +158,7 @@ function ringSpawn(e, ev) {
   if (e.type === 'mini') e.kick = ev.vx / 170;
   e.ally = Math.random() < .55; // who its guns go for: the camp, or you
   if (e.type === 'survivor') { e.flare = 1; e.life = e.life0 = 14; }
-  if (!e.neutral) { e.hp *= .9; e.maxHp = e.hp; } // your guns only cover one side at a time
+  if (!e.neutral) { e.hp *= ring.ease.hp; e.maxHp = e.hp; e.fireRate *= ring.ease.fire; } // your guns only cover one side at a time
 }
 function ringEnemy(e, dt) {
   if (!ring || e.ra == null) return false;
@@ -162,6 +168,7 @@ function ringEnemy(e, dt) {
     if (e.rd > ringEdge(e.ra) + 60) e.dead = true;
     return true;
   }
+  dt *= ring.ease.pace;
   const post = ringPost(e.ra), t = e.t;
   const hold = (d, k = 2) => { e.rd += (d - e.rd) * Math.min(1, dt * k); };
   const leave = () => { e.rd += 170 * dt; if (e.rd > ringEdge(e.ra) + 60) e.dead = true; };
@@ -287,7 +294,7 @@ PLAY.defend = {
   // nothing spawns directly: each arrival is held back for a moment while its marker shows
   pre() {
     if (!ring) return;
-    while (LV.tl.length && LV.tl[0].t <= levelT) ring.q.push({ ev: LV.tl.shift(), warn: RING.warn });
+    while (LV.tl.length && LV.tl[0].t <= levelT) ring.q.push({ ev: LV.tl.shift(), warn: ring.ease.warn });
   },
   update: ringUpdate, move: ringMove, point: ringPoint, dash: ringDash, spawn: ringSpawn, enemy: ringEnemy, pickup: ringPickup,
   hold: () => !!ring && ring.phase !== 'out',
