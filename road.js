@@ -181,7 +181,7 @@ PLAY.escort = {
     while (road.raids.length && road.raids[0].d <= road.lead) callRaid(road.raids.shift());
     if (road.halt && (road.haltT -= dt) <= 0) { road.haltT = 8.5; callRaid({ w: Math.random() < .6 ? 'divers' : 'vee', n: 1 + Math.floor(Math.random() * 1e6), extra: true }); } // sitting ducks draw a crowd
 
-    if (road.lead >= road.len) {
+    if (road.lead >= road.len && live.length) {
       road.done = true; LV.tl = []; LV.len = Math.min(LV.len, levelT); YB = H;
       road.camV = SCROLL;
       const n = live.length; for (const a of live) a.safe = true;
