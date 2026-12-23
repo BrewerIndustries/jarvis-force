@@ -84,7 +84,7 @@ PLAY.escort = {
     const r = LV.route;
     road = { ...r, items: r.items.slice(), raids: r.raids.slice(), marks: r.blocks.map(d => ({ d, up: true })), lead: 170, v: 0, cam: 170, camV: 0,
       halt: 0, haltT: 0, hurtT: 0, done: false, stash: [], seen: 0 };
-    const hp = 240 * (1 + LV.s * .45);
+    const hp = 240 * (1 + LV.s * .45) * (1 + .4 * LV.tier); // tiers bring far more fire
     for (let i = 0; i < 3; i++) allies.push({ kind: 'truck', i, d: road.lead - i * TRUCK_GAP, x: W / 2, y: HOME + i * TRUCK_GAP, hw: 22, hh: 34, hp, max: hp, last: hp, ang: 0 });
     clearVerge();
   },
@@ -176,7 +176,7 @@ PLAY.escort = {
     while (road.items.length && road.items[0].d < road.cam + HOME + 90) {
       const it = road.items.shift(), e = spawn({ ...it, y: roadY(it.d), tgt: 1 });
       e.x = e.x0 = it.x; e.road = it.type === 'block' || it.type === 'landmine' || it.mv === 'ground';
-      if (it.type === 'block') road.marks.find(m => m.d === it.d).e = e;
+      if (it.type === 'block') { e.hp = e.maxHp = e.maxHp / TM.hp; road.marks.find(m => m.d === it.d).e = e; } // same wall on every tier: the extra guns are the hard part
     }
     while (road.raids.length && road.raids[0].d <= road.lead) callRaid(road.raids.shift());
     if (road.halt && (road.haltT -= dt) <= 0) { road.haltT = 8.5; callRaid({ w: Math.random() < .6 ? 'divers' : 'vee', n: 1 + Math.floor(Math.random() * 1e6), extra: true }); } // sitting ducks draw a crowd
