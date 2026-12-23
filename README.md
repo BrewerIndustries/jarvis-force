@@ -157,8 +157,23 @@ supported) and buzz phones that allow `navigator.vibrate`.
 ### Mission types (`MODES` / `MODE_OF` in game.js)
 Most non-boss missions carry a twist; 1-1, 2-3 and 4-2 stay plain, and boss missions are never changed.
 The mission board labels each one.
-- **Escort** (1-2, 3-1, 5-2, 6-3): three convoy trucks (landing craft over water) drive up the screen with you. Some
-  drones aim at them, and diver flights dive at them. Lose all three and the mission fails. Every truck delivered pays a bonus.
+- **Escort** (1-2, 3-1, 5-2, 6-3), the road run (`road.js`): three trucks drive a winding road at their own pace and you
+  choose where to be. Fly into the top half of the screen and the camera runs ahead of the convoy, up to 1,000 px; drop to
+  the bottom edge and it falls back behind the last truck.
+  - *Ahead:* roadblocks stop the convoy dead until the barricade is shot away, and a parked convoy draws extra raids.
+    Clearing one before the trucks have to brake pays a bonus. Mines on the road only hurt trucks.
+  - *Behind:* air raids are called in on the convoy as it drives, and raider tanks come up the road behind it. Guns only
+    fire forward, so you have to drop back below the raiders to hit them. The fight carries on off screen.
+  - The strip on the left shows the route: depot, roadblocks, convoy and jet. Markers point to the convoy, raiders or next
+    roadblock when they are off screen.
+  - Lose all three trucks and the mission fails. Once the convoy reaches the depot the trucks are safe, the screen goes
+    back to the standard scroller and the vanguard arrives. Every truck delivered pays a bonus.
+  - The route (`gen`) is laid out by distance from the mission seed; `SCROLL` is the camera's speed, so terrain follows it
+    unchanged. Scenery below the screen is kept in `road.stash` for when the camera comes back.
+
+  Checked with a bot on 2026-12-23 (six runs each, upgrades set to suit the sector). Truck health left on Pilot, Mk I, in
+  1-2 / 3-1 / 5-2 / 6-3: 89 / 80 / 80 / 74% when it scouts and drops back, against 89 / 60 / 47 / 36% when it never moves
+  the camera. The bot dodges better than most people, so expect less.
 - **Defend** (2-2, 4-1, 5-3): a survivor camp rolls in, the world stops scrolling (`SCROLL` eases to 0) and you hold
   for 30 s against waves sent at the camp, then an airlift pays out. If the camp falls, the mission fails.
 - **Evacuation** (1-3, 3-3, 5-1, 6-2): three extra survivors, each holding position under a flare that burns for 13 s (a
@@ -169,7 +184,7 @@ The mission board labels each one.
 
   Only fire aimed at the convoy or camp can damage it (bullets aimed at your jet pass over the ground), along with divers that
   dive into it. Each hit does a flat amount, and convoy/camp health grows 45% per sector, because enemy fire scales by
-  sector and threat level. Tuned with a bot that fights the attackers first: Mk I passes on Pilot and Ace in every sector,
+  sector and threat level. The camp was tuned with a bot that fights the attackers first: Mk I passes on Pilot and Ace in every sector,
   with 10–40% left in sectors 5–6.
 
 ### Ship abilities (`ABIL` in game.js)
