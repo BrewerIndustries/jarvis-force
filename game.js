@@ -44,7 +44,7 @@ function rng(seed) {
 /* ------------------------------ SAVE ------------------------------ */
 const SAVE_KEY = 'jarvisforce.save.v1';
 function defSave() {
-  return { sv: 2, stars: 0, total: 0, up: {}, lv: {}, bonus: {}, ach: {}, seen: {}, intel: {}, diff: 0, ships: {}, ship: 'ember',
+  return { sv: 2, stars: 0, total: 0, up: {}, lv: {}, bonus: {}, speed: {}, ach: {}, seen: {}, intel: {}, diff: 0, ships: {}, ship: 'ember',
     daily: { last: '', streak: 0 },
     stats: { kills: 0, rescues: 0, bosses: 0, bestCombo: 0, vetClears: 0, nobombBoss: 0, missions: 0, hives: 0 } };
 }
@@ -347,6 +347,8 @@ const ACH = [
   { id: 'maxup', ic: '🔧', name: 'Fully Tuned', desc: 'Max out any upgrade', r: 600, t: () => UPG.some(u => ul(u.id) >= u.max) },
   { id: 'rush', ic: '✨', name: 'Star Chaser', desc: 'Clear a Star Rush stage', r: 300, t: () => Object.keys(save.bonus).length > 0 },
   { id: 'rushall', ic: '🌠', name: 'Constellation', desc: 'Clear every Star Rush stage', r: 2000, t: () => Object.keys(save.bonus).length >= SECTORS.length },
+  { id: 'speed', ic: '🏁', name: 'Need for Rings', desc: 'Finish a Speed Run', r: 300, t: () => Object.values(save.speed).some(r => r.m[0]) },
+  { id: 'speedall', ic: '🚀', name: 'Faster Than Orders', desc: 'Earn all 3 medals on every Speed Run', r: 3000, t: () => SECTORS.every((_, s) => save.speed[s]?.m.every(Boolean)) },
   { id: 'half', ic: '📡', name: 'Signal Restored', desc: 'Clear the Frozen Relay', r: 1000, t: () => save.lv[11]?.done },
   { id: 'storm', ic: '⛈️', name: 'Eye of the Storm', desc: 'Defeat the Thunderhead', r: 1500, t: () => save.lv[19]?.done },
   { id: 'intel', ic: '💾', name: 'Archivist', desc: 'Recover all 12 Legion data cores', r: 2500, t: () => Object.keys(save.intel || {}).length >= INTEL.length },
@@ -1972,7 +1974,7 @@ function hurtPlayer(d) {
   }
 }
 
-function useAbility() { if (typeof shipAbility === 'function') shipAbility(); }
+function useAbility() { if (LV && LV.speed) return srBoost(); if (typeof shipAbility === 'function') shipAbility(); }
 // ---- ship abilities: one per airframe on a cooldown. X / LB on a pad, E, Q or Shift on keys, the ring button on touch.
 const ABIL = {
   ember:     { name: 'AFTERBURN VOLLEY', cd: 16, c: '#29b6f6', desc: 'Four seconds of overdriven guns.' },
@@ -2096,6 +2098,7 @@ function sparks(x, y, c, n) {
 
 /* ------------------------------ UPDATE ------------------------------ */
 function update(dt) {
+  if (LV.speed) return srUpdate(dt); // side-scrolling Speed Run: speedrun.js
   if (cine) { cine.t += dt; if (cine.t > CINE_LEN) cine = null; dt *= cineScale(); }
   gameT += dt; levelT += dt;
   hook('pre', dt);
@@ -3217,6 +3220,7 @@ function render() {
     drawWeather();
     return;
   }
+  if (LV.speed) return srRender();
   ctx.save();
   if (shake > 0) { const s = shake * .5; ctx.translate(Math.sin(gameT * 61) * s, Math.cos(gameT * 47) * s * .7); }
   viewX = camX; ctx.translate(-camX, 0);
@@ -3469,6 +3473,7 @@ const MEDALS = [
 const medalsOf = L => PLAY[MODE_OF[L]]?.medals || MEDALS;
 let lastLevel = null;
 function finishLevel(success) {
+  if (LV.speed) return srFinish(success);
   run.done = true;
   SND.stopMusic(); SND.ambience(null); setTimeout(() => success ? SND.win() : SND.lose(), 350);
   const lines = [], L = LV.L, tier = LV.tier || 0, nM = tierMedalCount(tier);
@@ -3505,6 +3510,7 @@ function finishLevel(success) {
     }
     const firstClear = !r.done;
     r.done = true;
+    if (firstClear && LV.idx === 1) lines.push([`🏁 Sector ${LV.s + 1} Speed Run open on the mission board`, null]);
     rank = missionRank(); r.rk = r.rk || [];
     const prev = r.rk[tier]; if (!prev || RANKS.indexOf(rank.r) > RANKS.indexOf(prev)) { r.rk[tier] = rank.r; rank.best = !!prev; }
     if (rank.r === 'S') save.stats.sRanks = (save.stats.sRanks || 0) + 1;
@@ -3651,7 +3657,7 @@ function buildMap() {
       const salv = TIERS.some((_, k) => { const pa = partAt(L, k); return pa && !hasPart(pa.ship, pa.idx); });
       html += `<div class="lvl ${ok ? '' : 'locked'} ${r?.done ? 'done' : ''} ${bossL ? 'boss' : ''}" data-l="${ok ? L : ''}">${salv ? '<i class="pd" title="Ship part to find">🔩</i>' : ''}${INTEL_AT.includes(L) && !save.intel[INTEL_AT.indexOf(L)] ? '<i class="pd pi" title="Legion data core to find">💾</i>' : ''}${bestRank(L) ? `<i class="rkb" style="--rc:${RANK_COL[bestRank(L)]}" title="Best rank">${bestRank(L)}</i>` : ''}<b>${s + 1}-${i + 1}</b><small class="mk">${bossL ? 'BOSS · ' : MODE_OF[L] ? `<em style="color:${MODES[MODE_OF[L]].c}">${MODES[MODE_OF[L]].name}</em> · ` : ''}${TIERS[top].name}</small><div class="tiers">${rows}</div></div>`;
     }
-    html += '</div>';
+    html += '</div>' + srMapButton(s);
     const rOk = !!save.lv[s * LEVELS_PER + LEVELS_PER - 1]?.done;
     html += `<button class="btn rush" data-r="${s}" ${rOk ? '' : 'disabled'}>✨ Star Rush ${save.bonus[s] ? '· cleared' : rOk ? '· first clear +' + fmt(500 * (s + 1)) + '★' : '· beat the boss to unlock'}</button></div>`;
   });
@@ -3662,7 +3668,8 @@ function buildMap() {
     // nothing beyond Mk I to choose yet: fly straight in
     if (topTier(L) === 0 && !tierCleared(L, 0)) startLevel(L); else openTierSheet(L);
   });
-  $('mapList').querySelectorAll('.rush').forEach(el => el.onclick = () => newRun(genRush(+el.dataset.r)));
+  $('mapList').querySelectorAll('[data-r]').forEach(el => el.onclick = () => newRun(genRush(+el.dataset.r)));
+  $('mapList').querySelectorAll('[data-sr]').forEach(el => el.onclick = () => startSpeed(+el.dataset.sr));
 }
 
 function salvLine(L, k) {
@@ -3769,6 +3776,7 @@ function buildHowto() {
   <h4>⚠️ The Legion adapts</h4><p>If your jet is far stronger than a mission expects, the drones up-armour to match, and they load heavier rounds against a very tough hull. Upgrades still win fights faster; they just can't trivialise them. Gold-ringed <b>elite</b> drones are tougher and fire faster, but pay double stars.</p>
   <h4>🔱 Mk II and Mk III tiers</h4><p>Earn every medal on a mission to unlock its next tier. It's the same mission with tougher drones, heavier fire, extra waves and bigger payouts. Each tier adds a new medal: Mk II asks for <b>no EMP used</b>, and Mk III also asks for a <b>30-kill chain</b>. That's 18 medals per mission.</p>
   <h4>✨ Star Rush stages</h4><p>Beat a sector boss to unlock its Star Rush: a bonus stage with no enemy fire and stars everywhere. Replay it as often as you like.</p>
+  <h4>🏁 Speed Runs</h4><p>Clear a sector's second mission to open its Speed Run: a side-scrolling race against the clock. Every ring makes you faster and adds time; a miss slows you down. Your guns and rockets never stop, and everything you wreck bursts into stars. Six rings charge a <b>boost</b> (the ship ability button) that smashes through anything. Three medals each: finish, 90% of the rings, and beat par time.</p>
   <h4>📅 Daily check-in</h4><p>Open the game every day for a growing bonus, up to 7 days.</p>
   <h4>🏅 Commendations</h4><p>${ACH.length} one-time achievements with big star rewards.</p>
   <h4>🔧 Salvage Scanner and difficulty</h4><p>Upgrade the Salvage Scanner and fly on Pilot or Ace for bigger multipliers. You keep every star even if you get shot down.</p>`;
@@ -3907,7 +3915,7 @@ function buzz(ms, strong = .5) {
 }
 
 /* ------------------------------ BOOT ------------------------------ */
-$('resRetry').onclick = () => { if (lastLevel) lastLevel.rush ? newRun(genRush(lastLevel.s)) : startLevel(lastLevel.L, lastLevel.tier || 0); };
+$('resRetry').onclick = () => { if (lastLevel) lastLevel.speed ? startSpeed(lastLevel.s) : lastLevel.rush ? newRun(genRush(lastLevel.s)) : startLevel(lastLevel.L, lastLevel.tier || 0); };
 $('resHangar').onclick = () => go(run && run.newShip ? 'fleet' : 'hangar');
 
 seedBg();
