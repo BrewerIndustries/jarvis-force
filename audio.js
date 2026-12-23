@@ -408,6 +408,9 @@ const SND = (() => {
     cache() { tone(1047, .1, { type: 'square', gain: .04 }); tone(1568, .25, { type: 'square', gain: .04, delay: .07 }); },
     // threats and the storm
     warn() { for (let i = 0; i < 3; i++) { tone(660, .22, { type: 'square', gain: .05, delay: i * .5 }); tone(495, .22, { type: 'square', gain: .05, delay: i * .5 + .25 }); } },
+    // night raids: a suppressed double-tap, and the sting when something has seen you
+    hush() { if (throttle('hush', 90)) { noise(.05, { gain: .05, filter: 'bandpass', freq: 1500, q: .9, sweepTo: 500 }); thump(150, 70, .05, .03); } },
+    spotted(pan = 0) { if (throttle('spot', 200)) { tone(740, .09, { type: 'square', gain: .05, pan }); tone(1180, .28, { type: 'square', gain: .05, delay: .09, pan }); } },
     aim() { if (throttle('aim', 150)) { tone(1900, .07, { type: 'square', gain: .025 }); noise(.02, { gain: .03, filter: 'highpass', freq: 5000 }); } },
     mine() { if (throttle('mine', 120)) [0, .12, .24].forEach(d => { tone(2200, .04, { type: 'square', gain: .025, delay: d }); noise(.02, { gain: .02, filter: 'highpass', freq: 4500, delay: d }); }); },
     charge() { if (throttle('chg', 200)) { tone(300, .9, { type: 'sawtooth', gain: .035, sweepTo: 1300 }); noise(.9, { gain: .03, filter: 'bandpass', freq: 400, sweepTo: 3000, q: 2, attack: .3 }); } },

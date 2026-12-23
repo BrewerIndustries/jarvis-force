@@ -100,6 +100,7 @@ function missionRank() {
     ['Chain', Math.min(15, Math.round(run.bestCombo / 2)), 15],
     ['Speed', Math.round(15 * clamp(1 - (over - 30) / 70, 0, 1)), 15],
   ];
+  hook('rank', parts);
   const pts = parts.reduce((a, p) => a + p[1], 0);
   return { pts, parts, r: pts >= 90 ? 'S' : pts >= 75 ? 'A' : pts >= 55 ? 'B' : 'C' };
 }
@@ -418,7 +419,7 @@ const MODES = {
   escort: { name: 'ESCORT', brief: 'Fly up to scout the road, drop back to cover the trucks', c: '#ffb347' },
   defend: { name: 'DEFEND', brief: 'Circle the camp and hold off every side until the airlift', c: '#4cdf8a' },
   evac:   { name: 'EVACUATION', brief: 'Pull survivors out before their flares burn out', c: '#ff7a5a' },
-  night:  { name: 'NIGHT RAID', brief: 'Fly by searchlight. Their guns still glow', c: '#9fb8ff' },
+  night:  { name: 'NIGHT RAID', brief: 'Stay out of the light. Hit the marks. Slip away', c: '#9fb8ff' },
 };
 const MODE_OF = { 1: 'escort', 2: 'evac', 4: 'night', 5: 'defend', 8: 'escort', 9: 'night', 10: 'evac', 12: 'defend', 14: 'night',
   16: 'evac', 17: 'escort', 18: 'defend', 20: 'night', 21: 'evac', 22: 'escort' };
@@ -494,6 +495,12 @@ let pointer = null;
 //   ground()        drawn on the ground, below terrain      under()          drawn below ground units, zoomed with them
 //   drawAllies() *  hud() * (objective plate)               over()           drawn on top of the HUD
 //   dash() *        the Kestrel's dash                      haze()           Stormfront: drawn above the rain haze
+//   fire(dt) *      the ship's guns                         emp() *          the EMP charge
+//   hit(e, d)       returns the damage a drone takes        kill(e)          a drone was destroyed
+//   ability(id)     after a ship ability is used            tap(p, ev) *     pointer pressed (screen px)
+//   draw(e) *       draw a drone                            dark()           drawn over the world, under enemy fire
+//   medals          a list to use in place of MEDALS        award(all)       edit which medals were earned
+//   rank(parts)     edit the mission rank rows              bonus()          extra [label, stars] result lines
 // Shared state they may set: P.rot (where the nose and guns point; 0 = up, clockwise), e.rot (the same for a drone;
 // 0 = nose down), view (zoom about a screen point; the ground stays unzoomed) and YT/YB (visible world top and
 // bottom, for culling). newRun resets them all.
@@ -1841,36 +1848,6 @@ function objectivePlate(txt, k, c) { // k: 0..1 draws a health bar, null leaves 
   ctx.fillStyle = c; ctx.font = '800 11px Orbitron, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(txt, W / 2, y + 16);
   if (k != null) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x + 12, y + 22, w - 24, 4); ctx.fillStyle = k > .35 ? c : '#ff5a4f'; ctx.fillRect(x + 12, y + 22, (w - 24) * clamp(k, 0, 1), 4); }
 }
-// night: everything dark except the searchlight ahead of the jet, muzzle-glow on the enemy and fire
-let nightCv = null;
-function drawNight() {
-  if (!nightCv) { nightCv = document.createElement('canvas'); }
-  if (nightCv.width !== cv.width) { nightCv.width = cv.width; nightCv.height = cv.height; }
-  const n = nightCv.getContext('2d'); n.setTransform(K, 0, 0, K, 0, 0);
-  n.globalCompositeOperation = 'source-over'; n.clearRect(0, 0, W, H);
-  n.fillStyle = 'rgba(3,6,18,.8)'; n.fillRect(0, 0, W, H);
-  n.globalCompositeOperation = 'destination-out';
-  const hole = (x, y, r, a) => { if (!(r > 0) || !isFinite(x + y)) return; const g = n.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); n.fillStyle = g; n.beginPath(); n.arc(x, y, r, 0, 7); n.fill(); };
-  const sx = x => x - camX;
-  if (!P.dead) {
-    hole(sx(P.x), P.y, 110, 1);
-    n.save(); n.translate(sx(P.x), P.y - 30); // searchlight cone, swinging a little with the stick
-    n.rotate(clamp(P.vx / 2500, -.25, .25));
-    const g = n.createLinearGradient(0, 0, 0, -460); g.addColorStop(0, 'rgba(0,0,0,.95)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    n.fillStyle = g; n.beginPath(); n.moveTo(-18, 0); n.lineTo(-150, -460); n.lineTo(150, -460); n.lineTo(18, 0); n.closePath(); n.fill(); n.restore();
-  }
-  for (const e of enemies) if (!e.dead && e.y > -40) hole(sx(e.x), e.y, e.r * (e.boss ? 3 : 2.2), e.boss ? .8 : .55);
-  for (const p of parts) if ((p.kind === 'fire' || p.kind === 'flash') && p.t > 0) hole(sx(p.x), p.y, p.sz * 1.4, .7);
-  for (const a of allies) if (!a.dead) hole(sx(a.x), a.y, a.hw * 1.6, .5);
-  for (const p of pickups) if (p.kind !== 'star' || p.v >= 5) hole(sx(p.x), p.y, 30, .6);
-  for (const o of terrain) if (o.beh === 'tall' && o.y > -60 && o.y < H + 60) { // tower searchlights sweep the ground
-    const a = Math.sin(bgT * .7 + o.x) * 1.2 + Math.PI / 2;
-    n.save(); n.translate(sx(o.x), o.y); n.rotate(a - Math.PI / 2);
-    const g = n.createLinearGradient(0, 0, 0, 260); g.addColorStop(0, 'rgba(0,0,0,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    n.fillStyle = g; n.beginPath(); n.moveTo(-6, 0); n.lineTo(-60, 260); n.lineTo(60, 260); n.lineTo(6, 0); n.closePath(); n.fill(); n.restore();
-  }
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(nightCv, 0, 0); ctx.restore();
-}
 function addPB(x, y, vx, vy, dmg, r, kind) { pb.push({ x, y, vx, vy, dmg, r, kind, pierce: kind === 'b' ? (ST.pierce || 0) : 0, lastHit: null, rot: P.rot }); }
 // guns are laid out for a ship pointing up; these turn a muzzle offset and a velocity to where the nose points
 function gun(ox, oy, vx, vy, dmg, r, kind) {
@@ -1901,6 +1878,7 @@ const aim = e => {
 
 function hurtEnemy(e, d, silent) {
   if (e.dead || e.nohit) return;
+  d = hook('hit', e, d) ?? d;
   if (Math.random() < ST.crit) { d *= 2; if (!silent && Math.random() < .3) texts.push({ x: e.x + rand(-10, 10), y: e.y - 10, s: 'CRIT', c: '#ffd34d', t: .5, sz: 14 }); }
   if (ST.od) d *= 1 + ST.od * Math.min(run.combo, 40) / 40;
   if (e.boss && e.armored) { // parts still standing: the core shrugs most of it off
@@ -1913,6 +1891,7 @@ function hurtEnemy(e, d, silent) {
 
 function killEnemy(e) {
   e.dead = true;
+  hook('kill', e);
   boom(e.x, e.y, e.r);
   if (!e.boss && e.y > 0 && e.y < H) scorch(e.x, e.y + (GROUNDED.has(e.type) ? 0 : 40), e.r * (GROUNDED.has(e.type) ? 1.3 : .8)); // wreck hits the deck
   if (e.r >= 30) for (let i = 0; i < (e.boss ? 6 : 2); i++)
@@ -2050,6 +2029,7 @@ function shipAbility() {
       break;
     }
   }
+  hook('ability', id);
 }
 // small keycap label beside a HUD button (hidden on touch, where you tap the button itself)
 function keyBadge(x, y, label) {
@@ -2062,7 +2042,9 @@ function keyBadge(x, y, label) {
 }
 function useBomb() {
   if (state !== 'play' || paused || run.bombs <= 0 || P.dead || run.endT > 0) return;
-  run.bombs--; run.usedBomb = true; flash = .7; shake = 10; SND.emp(); buzz(90, .9); chatter('emp', .5);
+  run.bombs--; run.usedBomb = true;
+  if (hook('emp')) return;
+  flash = .7; shake = 10; SND.emp(); buzz(90, .9); chatter('emp', .5);
   eb.forEach(b => sparks(b.x, b.y, '#9ff', 1));
   eb = [];
   const d = 160 * (1 + LV.L * .3);
@@ -2173,7 +2155,7 @@ function update(dt) {
     P.shDelay -= dt;
     if (ST.shield && P.shDelay <= 0 && P.shield < ST.shield) P.shield = Math.min(ST.shield, P.shield + ST.shield * .25 * dt);
     if (ST.barrier && !P.bar) { P.barT -= dt; if (P.barT <= 0) { P.bar = true; texts.push({ x: P.x, y: P.y - 44, s: 'BARRIER RESTORED', c: '#ffe08a', t: .9, sz: 13 }); } }
-    fireWeapons(dt);
+    if (!hook('fire', dt)) fireWeapons(dt);
   }
 
   // ---- player bullets
@@ -2720,6 +2702,7 @@ const JETS = { scout: [[0, -.38, 10]], diver: [[0, -.4, 10]], fighter: [[-.16, -
 const turnTo = e => { if (e.rot && BANKS.has(e.type)) ctx.rotate(e.rot); }; // ground units and carriers stay square
 function drawEnemy(e) {
   if (e.type === 'bpart') return; // drawn by its boss, on top of the hull
+  if (hook('draw', e)) return;
   rasterFlash = e.flash > 0 ? e.flash : 0;
   const bank = BANKS.has(e.type) && !SHADOW ? clamp((e.bvx || 0) / 700, -.7, .7) : 0;
   const r = RASTER[e.type === 'mini' ? 'splitter' : e.type];
@@ -3372,7 +3355,7 @@ function render() {
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(P.x, P.y, Math.max(2, P.r * .43), 0, 7); ctx.fill();
     for (const d of dronePos()) { ctx.fillStyle = '#b48cff'; ctx.beginPath(); ctx.arc(d.x, d.y, 7, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(d.x, d.y, 2.5, 0, 7); ctx.fill(); }
   }
-  if (LV.mode === 'night') drawNight();
+  hook('dark');
   // enemy bullets
   for (const b of eb) {
     const sp = Math.hypot(b.vx, b.vy) || 1, tx = b.vx / sp, ty = b.vy / sp;
@@ -3483,6 +3466,7 @@ const MEDALS = [
   { ic: '⚡', n: 'No EMP used', tier: 1 },      // added at Mk II
   { ic: '⛓️', n: '30-kill chain', tier: 2 },    // added at Mk III
 ];
+const medalsOf = L => PLAY[MODE_OF[L]]?.medals || MEDALS;
 let lastLevel = null;
 function finishLevel(success) {
   run.done = true;
@@ -3508,11 +3492,13 @@ function finishLevel(success) {
     const cb = Math.round((100 + 40 * L) * DIFFS[save.diff].stars * TM.stars);
     lines.push(['Mission bonus', cb]); total += cb;
     if (LV.mode === 'escort') { const n = allies.filter(o => !o.dead).length, v = Math.round(n * (60 + 20 * L) * TM.stars); lines.push([`Convoy delivered (${n}/3)`, v]); total += v; }
+    for (const [n, v] of hook('bonus') || []) { lines.push([n, v]); total += v; }
     const kp = run.total ? run.kills / run.total : 1;
     const all = [kp >= .7, kp >= 1, run.rescued >= LV.survivors, !run.damaged,
       run.baseDropped ? run.baseCollected / run.baseDropped >= .9 : true, !run.usedBomb, run.bestCombo >= 30];
+    hook('award', all);
     const mv = (150 + 60 * L) * (1 + tier);
-    for (let i = 0; i < nM; i++) if (all[i] && !tm[i]) { tm[i] = 1; newly[i] = 1; lines.push([`Medal: ${MEDALS[i].n}`, mv]); total += mv; }
+    for (let i = 0; i < nM; i++) if (all[i] && !tm[i]) { tm[i] = 1; newly[i] = 1; lines.push([`Medal: ${medalsOf(L)[i].n}`, mv]); total += mv; }
     if (newly.some(Boolean) && tm.every(Boolean)) {
       const pb = (300 + 100 * L) * (1 + tier); lines.push([`All ${nM} ${TIERS[tier].name} medals!`, pb]); total += pb;
       if (tier + 1 < TIERS.length) unlockedTier = tier + 1;
@@ -3536,7 +3522,7 @@ function finishLevel(success) {
 
   $('resTitle').textContent = title;
   const tm = !LV.rush && save.lv[L] ? save.lv[L].t[tier] : [];
-  $('resMedals').innerHTML = LV.rush ? '' : MEDALS.slice(0, nM).map((m, i) =>
+  $('resMedals').innerHTML = LV.rush ? '' : medalsOf(L).slice(0, nM).map((m, i) =>
     `<div class="medal ${tm[i] ? 'on' : ''} ${newly[i] ? 'new' : ''}"><div class="m">${m.ic}</div>${m.n}</div>`).join('');
   $('resRank').innerHTML = rank ? `<div class="rk" style="--rc:${RANK_COL[rank.r]}">${rank.r}</div><div class="rkp">${rank.parts.map(p => `<span>${p[0]} <b>${p[1]}</b>/${p[2]}</span>`).join('')}${rank.best ? '<em>NEW BEST RANK</em>' : ''}</div>` : '';
   $('resRank').style.display = rank ? '' : 'none';
@@ -3692,8 +3678,8 @@ function openTierSheet(L) {
   if (th.hp > 1.4) html += `<p class="salv">⚠️ Legion threat ×${th.hp.toFixed(1)} at ${TIERS[topTier(L)].name}: drones up-armour against an over-built jet.</p>`;
   TIERS.forEach((T, k) => {
     const open = tierOpen(L, k), done = tierCleared(L, k);
-    const medals = MEDALS.slice(0, tierMedalCount(k)).map((m, j) => `<span class="${r.t[k][j] ? 'on' : ''} ${m.tier === k && k ? 'newm' : ''}" title="${m.n}">${m.ic}</span>`).join('');
-    const extra = k ? ` New medal: <b>${MEDALS[BASE_MEDALS + k - 1].n}</b>.` : '';
+    const medals = medalsOf(L).slice(0, tierMedalCount(k)).map((m, j) => `<span class="${r.t[k][j] ? 'on' : ''} ${m.tier === k && k ? 'newm' : ''}" title="${m.n}">${m.ic}</span>`).join('');
+    const extra = k ? ` New medal: <b>${medalsOf(L)[BASE_MEDALS + k - 1].n}</b>.` : '';
     html += `<div class="tier ${open ? 'open' : 'locked'} ${done ? 'cleared' : ''}">
       <div class="tier-head"><b>${T.name}${done ? ' ✓' : ''}</b>${open ? `<button class="btn" data-t="${k}">Fly</button>` : '<span class="mk">🔒 LOCKED</span>'}</div>
       <p>${T.desc}${extra}${open ? '' : ` Earn every ${TIERS[k - 1].name} medal to unlock.`}</p>
@@ -3776,6 +3762,7 @@ function buildHowto() {
   <h4>🛡️ Defend missions</h4><p>You circle the survivor camp on a ring with your guns facing outward. Steer toward the side you want to cover and the jet swings round to it. Red arrows at the edge show where the next wave is coming from, green ones are survivors and gold ones are crates. Anything that gets past the ring hits the camp, so hold out until the airlift.</p>
   <h4>🛟 Rescue survivors</h4><p>Hover over the SOS rafts for about a second. Every survivor you rescue pays stars.</p>
   <h4>🚚 Escort missions</h4><p>The convoy drives itself. Fly up the screen to scout ahead and clear roadblocks and mines, or drop to the bottom to fall back behind the trucks and stop raiders. The strip on the left shows the whole road.</p>
+  <h4>🌙 Night raids</h4><p>Your guns stay quiet until you fire: hold <b>F</b> or the mouse button, the FIRE button on touch, or <b>B</b> / RT on a controller. Fly up the screen to advance and hang back to wait. Keep out of the light cones, and if something spots you, shoot it before it radios in. Destroy the marked targets, and never raise the alarm for a big bonus.</p>
   <h4>📦 Supply caches</h4><p>Shoot the gold crates on the ground. They burst with stars and often hull repairs.</p>
   <h4>🎖️ Five medals per mission</h4><p>Destroy 70%, destroy 100%, rescue everyone, take no hull damage (your shield doesn't count), and collect 90% of the stars. Each medal pays once, and all five pay a jackpot.</p>
   <h4>🛩️ Build new ships</h4><p>Missions marked 🔩 hide a blue salvage crate. Shoot it open and grab the part before it drifts away. Collect all 4 parts (Wings, Engine, Cockpit, Reactor) and Jarvis assembles a new ship for your Fleet. Each ship has its own strengths and trade-offs, and some parts only appear on Mk II or Mk III runs.</p>
@@ -3846,6 +3833,7 @@ cv.addEventListener('pointerdown', ev => {
   if (ev.pointerType !== 'mouse') inputMode = 'touch';
   if (state !== 'play') return;
   const p = gp(ev);
+  if (hook('tap', p, ev)) return;
   if (Math.hypot(p.x - (W - 62), p.y - (H - 72)) < 44) { useBomb(); return; }
   if (Math.hypot(p.x - (W - 62), p.y - (H - 162)) < 36) { useAbility(); return; }
   if (p.x > W - 60 && p.y < 60) { pauseGame(); return; }
