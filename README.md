@@ -196,7 +196,8 @@ The mission board labels each one.
 
   2-2 on Mk I is gentler (`RING_FIRST` in ring.js) because it's the first ring: fewer waves, one side at a time, slower
   drones that have less hull and fire less often, and 2 s warnings.
-  A sloppy bot (`{ up: .15, diff: 1, react: 1.6, wobble: .35 }`) keeps 70-90% of the camp; before, it kept 0-14%. Its Mk II and Mk III and the later missions are unchanged.
+  A sloppy bot (`{ up: .15, diff: 1, react: 1.6, wobble: .35 }`) keeps 64-91% of the camp; before, it kept 0-14%.
+  Mk II and Mk III of 2-2 and the later missions are unchanged.
 
 **Play styles** (`PLAY` in game.js): a mission type that plays differently lives in its own file and registers hooks for
 movement, aiming, camera zoom, drone movement and drawing. The hook list is in the comment above `PLAY`.
