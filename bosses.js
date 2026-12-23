@@ -29,7 +29,7 @@ const STYLE_BOSS = {
 };
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 // time between attacks: slower on Cadet and in the first two sectors, quicker on the higher tiers
-const sbPace = () => [1.3, 1.08, .94][save.diff] * (LV.s === 0 ? 1.15 : LV.s === 1 ? 1.1 : 1) / Math.sqrt(TM.fire);
+const sbPace = () => [1.3, 1.08, .94][save.diff] * (LV.s <= 1 && !LV.tier ? 1.28 : LV.s <= 1 ? 1.1 : 1) / Math.sqrt(TM.fire);
 const sbText = (x, y, s, c = '#ffd34d', t = 1.2, sz = 15) => texts.push({ x: clamp(x, camX + 120, camX + W - 120), y, s, c, t, sz });
 const sbShot = (e, x, y, a, sp) => { shotTag = 'boss'; const b = eShoot(x, y, a, sp); shotTag = null; return b; };
 function sbNag(e, s, c = '#9fb4c8') { if (gameT - (e.nagT ?? -9) > 1.7) { e.nagT = gameT; sbText(e.x, e.y - e.r - 16, s, c, 1, 12); } }
@@ -126,7 +126,7 @@ function encPods(e) {
   sbState(e, 'pods', 4.6); SND.shield();
   const two = e.hp < e.maxHp * .5 && LV.s >= 2, list = two ? [Math.PI * .66, -Math.PI * .66] : [Math.PI], kinds = LV.s >= 3 ? ['scout', 'diver', 'scout', 'diver'] : ['scout', 'scout', 'scout'];
   const n = kinds.length + (LV.tier || 0) - (save.diff === 0 ? 1 : 0);
-  for (const off of list) for (let i = 0; i < n; i++) ring.q.push({ ev: { type: kinds[i % kinds.length], a: e.ra + off + (i - (n - 1) / 2) * .16, counted: false }, warn: RING.warn + .2 + Math.abs(i - (n - 1) / 2) * .2 });
+  for (const off of list) for (let i = 0; i < n; i++) ring.q.push({ ev: { type: kinds[i % kinds.length], a: e.ra + off + (i - (n - 1) / 2) * .16, counted: false }, warn: ring.ease.warn + .2 + Math.abs(i - (n - 1) / 2) * .2 });
 }
 function encSoak(e, d) {
   if (e.st === 'in') return d * .3;
