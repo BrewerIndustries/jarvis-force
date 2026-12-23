@@ -1465,7 +1465,7 @@ function drawFields() { // patchwork fields and hedgerows scrolling under the ra
   }
 }
 function drawStormHaze() { // rain haze over the ground; lightning burns through it
-  const a = .5 * (1 - storm.light * .85);
+  const a = (.5 - (1 - view.z) * 1.2) * (1 - storm.light * .85); // thinner when a mission zooms out: things get smaller
   ctx.fillStyle = `rgba(16,22,30,${a})`; ctx.fillRect(XL - 40, 0, WW + 80, H);
   zoomed(() => { for (const e of enemies) if (e.type === 'survivor' || e.type === 'salvage') { // flares so they can still be found
     const k = (gameT * 1.2 + e.x * .01) % 1;
@@ -3349,7 +3349,7 @@ function render() {
     const w = 10 + Math.sin(gameT * 50) * 3;
     const g = ctx.createLinearGradient(P.x - w * 2, 0, P.x + w * 2, 0);
     g.addColorStop(0, 'rgba(180,140,255,0)'); g.addColorStop(.5, 'rgba(230,210,255,.95)'); g.addColorStop(1, 'rgba(180,140,255,0)');
-    const top = P.rot ? P.y - 1200 : 0;
+    const top = P.rot ? P.y - 1200 : YT;
     ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.translate(-P.x, -P.y);
     ctx.fillStyle = g; ctx.fillRect(P.x - w * 2, top, w * 4, P.y - 26 - top);
     ctx.fillStyle = '#fff'; ctx.fillRect(P.x - 2, top, 4, P.y - 26 - top); ctx.restore();
@@ -3806,6 +3806,7 @@ function buildHowto() {
   <h4>🎮 Controls</h4><p><b>Move:</b> arrow keys or WASD, drag on touch, or the left stick.<br><b>EMP</b> (clears every bullet, damages every drone): <b>Space</b> or <b>B</b>, the EMP button on touch, or <b>A</b> / RB on a controller.<br><b>Ship ability</b> (recharges on its own): <b>E</b>, <b>Q</b> or <b>Shift</b>, the ring button above the EMP on touch, or <b>X</b> / LB on a controller.<br><b>Pause:</b> Esc or P, or Start. Your guns fire automatically.</p>
   <h4>★ Shoot down Legion drones</h4><p>Every drone drops stars. Bigger drones drop more, and later sectors pay better.</p>
   <h4>⛓️ Kill chains</h4><p>Keep destroying drones quickly and your star multiplier climbs to ×3. A chain of 10 or more also pays a bonus at the end.</p>
+  <h4>🛡️ Defend missions</h4><p>You circle the survivor camp on a ring with your guns facing outward. Steer toward the side you want to cover and the jet swings round to it. Red arrows at the edge show where the next wave is coming from, green ones are survivors and gold ones are crates. Anything that gets past the ring hits the camp, so hold out until the airlift.</p>
   <h4>🛟 Rescue survivors</h4><p>Hover over the SOS rafts for about a second. Every survivor you rescue pays stars.</p>
   <h4>📦 Supply caches</h4><p>Shoot the gold crates on the ground. They burst with stars and often hull repairs.</p>
   <h4>🎖️ Five medals per mission</h4><p>Destroy 70%, destroy 100%, rescue everyone, take no hull damage (your shield doesn't count), and collect 90% of the stars. Each medal pays once, and all five pay a jackpot.</p>

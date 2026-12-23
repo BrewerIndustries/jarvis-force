@@ -159,18 +159,29 @@ Most non-boss missions carry a twist; 1-1, 2-3 and 4-2 stay plain, and boss miss
 The mission board labels each one.
 - **Escort** (1-2, 3-1, 5-2, 6-3): three convoy trucks (landing craft over water) drive up the screen with you. Some
   drones aim at them, and diver flights dive at them. Lose all three and the mission fails. Every truck delivered pays a bonus.
-- **Defend** (2-2, 4-1, 5-3): a survivor camp rolls in, the world stops scrolling (`SCROLL` eases to 0) and you hold
-  for 30 s against waves sent at the camp, then an airlift pays out. If the camp falls, the mission fails.
+- **Defend** (2-2, 4-1, 5-3; `ring.js`): the camp rolls to the centre of the screen, the view pulls back and the jet
+  locks onto a ring around it, guns facing outward. Push or point toward a side and the jet swings there the short way;
+  on touch, drag from anywhere. Waves come from every direction, each announced 1.4 s ahead by an arrow at the screen
+  edge (red Legion, green survivor, gold crate). Your guns can't reach inside the ring, so anything that slips past
+  rams the camp. Pickups gather on the ring for 12 s, and survivors wait there under a 14 s flare. When the airlift
+  timer ends the jet breaks off, scrolling resumes and the vanguard arrives as usual. If the camp falls, the mission fails.
 - **Evacuation** (1-3, 3-3, 5-1, 6-2): three extra survivors, each holding position under a flare that burns for 13 s (a
   ring timer). Rescue at least half or the mission fails. It fails as soon as that can no longer happen.
 - **Night raid** (2-1, 3-2, 4-3, 6-1): the screen is dark apart from your searchlight cone, a pool of light around the
   jet, muzzle glow on each drone, fire and explosions, and tower searchlights. Enemy bullets are drawn above the
   darkness, so they are always visible.
 
-  Only fire aimed at the convoy or camp can damage it (bullets aimed at your jet pass over the ground), along with divers that
-  dive into it. Each hit does a flat amount, and convoy/camp health grows 45% per sector, because enemy fire scales by
-  sector and threat level. Tuned with a bot that fights the attackers first: Mk I passes on Pilot and Ace in every sector,
-  with 10–40% left in sectors 5–6.
+  Only fire aimed at the convoy or camp can damage it (bullets aimed at your jet pass over the ground), along with drones
+  that ram it. Each hit does a flat amount, and convoy/camp health grows 45% per sector (the camp's also 25% per tier),
+  because enemy fire scales by sector and threat level.
+
+  Ring balance (`tools/ring_bot.js`, 2026-12-23, four runs a setting, no EMPs or abilities used): a bot deciding every
+  0.3 s holds Mk I on Pilot and Ace every time, usually with 40-70% of the camp left. It holds Mk II and Mk III on Pilot
+  too, except for one loss in four runs of 4-1 Mk II. One deciding
+  every 0.6 s holds Mk I on Cadet. A jet that never moves loses the camp every time.
+
+**Play styles** (`PLAY` in game.js): a mission type that plays differently lives in its own file and registers hooks for
+movement, aiming, camera zoom, drone movement and drawing. The hook list is in the comment above `PLAY`.
 
 ### Ship abilities (`ABIL` in game.js)
 Each airframe has one ability on a cooldown. The ring button fills as it charges.
@@ -329,6 +340,7 @@ Canvas 2D with a pseudo-3D look; ships, units, bosses, pickups and the ground ar
 - `story.js`: the whole script: cast, scenes, mission radio, boss voices, chatter, data cores (loaded before game.js)
 - `style.css`: UI styling
 - `audio.js`: synthesised sound effects and the procedural march (`SND`)
+- `ring.js`: the Defend ring, plugged in through `PLAY`
 - `game.js`: everything else: save (localStorage key `jarvisforce.save.v1`), upgrade/stat tables, seeded
   level generator (`genLevel`, `genRush`), entities and bosses, rendering (all procedural vector art, no assets),
   results/medals, the radio engine, and Jarvis quips.
