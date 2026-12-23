@@ -134,7 +134,8 @@ supported) and buzz phones that allow `navigator.vibrate`.
   (^0.55). Gold-ringed **elite** drones (×1.9 HP, faster fire, ×2 stars) get more common by sector, by tier and when you're over-built.
   A toast and the tier sheet show the threat multiplier when it's high.
 - **3 difficulties**: Cadet (default, gentle) / Pilot (+30% stars) / Ace (+70% stars).
-- **28 Commendations** (one-time star rewards) and a **daily check-in** streak.
+- **6 Speed Runs** (one per sector, unlocked by clearing its second mission). A side-scrolling ring race; see below.
+- **30 Commendations** (one-time star rewards) and a **daily check-in** streak.
 
 ### Story delivery (`story.js`, radio engine in game.js)
 - **Cast** (`CAST`): Jarvis, Mags, Pip, Wren, Boone, the Overseer, Legion Net, Drone 4471, Dr. Osei and the six
@@ -157,20 +158,91 @@ supported) and buzz phones that allow `navigator.vibrate`.
 ### Mission types (`MODES` / `MODE_OF` in game.js)
 Most non-boss missions carry a twist; 1-1, 2-3 and 4-2 stay plain, and boss missions are never changed.
 The mission board labels each one.
-- **Escort** (1-2, 3-1, 5-2, 6-3): three convoy trucks (landing craft over water) drive up the screen with you. Some
-  drones aim at them, and diver flights dive at them. Lose all three and the mission fails. Every truck delivered pays a bonus.
-- **Defend** (2-2, 4-1, 5-3): a survivor camp rolls in, the world stops scrolling (`SCROLL` eases to 0) and you hold
-  for 30 s against waves sent at the camp, then an airlift pays out. If the camp falls, the mission fails.
-- **Evacuation** (1-3, 3-3, 5-1, 6-2): three extra survivors, each holding position under a flare that burns for 13 s (a
-  ring timer). Rescue at least half or the mission fails. It fails as soon as that can no longer happen.
-- **Night raid** (2-1, 3-2, 4-3, 6-1): the screen is dark apart from your searchlight cone, a pool of light around the
-  jet, muzzle glow on each drone, fire and explosions, and tower searchlights. Enemy bullets are drawn above the
-  darkness, so they are always visible.
+- **Escort** (1-2, 3-1, 5-2, 6-3), the road run (`road.js`): three trucks drive a winding road at their own pace and you
+  choose where to be. Fly into the top half of the screen and the camera runs ahead of the convoy, up to 1,000 px; drop to
+  the bottom edge and it falls back behind the last truck.
+  - *Ahead:* roadblocks stop the convoy dead until the barricade is shot away, and a parked convoy draws extra raids.
+    Clearing one before the trucks have to brake pays a bonus. Mines on the road only hurt trucks.
+  - *Behind:* air raids are called in on the convoy as it drives, and raider tanks come up the road behind it. Guns only
+    fire forward, so you have to drop back below the raiders to hit them. The fight carries on off screen.
+  - The strip on the left shows the route: depot, roadblocks, convoy and jet. Markers point to the convoy, raiders or next
+    roadblock when they are off screen.
+  - Lose all three trucks and the mission fails. Once the convoy reaches the depot the trucks are safe, the screen goes
+    back to the standard scroller and the vanguard arrives. Every truck delivered pays a bonus.
+  - The route (`gen`) is laid out by distance from the mission seed; `SCROLL` is the camera's speed, so terrain follows it
+    unchanged. Scenery below the screen is kept in `road.stash` for when the camera comes back.
 
-  Only fire aimed at the convoy or camp can damage it (bullets aimed at your jet pass over the ground), along with divers that
-  dive into it. Each hit does a flat amount, and convoy/camp health grows 45% per sector, because enemy fire scales by
-  sector and threat level. Tuned with a bot that fights the attackers first: Mk I passes on Pilot and Ace in every sector,
-  with 10–40% left in sectors 5–6.
+  Checked with `tools/road_bot.js` on 2026-12-23 (six runs each, upgrades set to suit the sector). Truck health left on Pilot, Mk I, in
+  1-2 / 3-1 / 5-2 / 6-3: 89 / 80 / 80 / 74% when it scouts and drops back, against 89 / 60 / 47 / 36% when it never moves
+  the camera. The bot dodges better than most people, so expect less. Trucks get 40% more health per tier, and the barricade
+  itself doesn't harden with the tier: the bot delivers on Mk II and Mk III every time, with 42–55% left on Mk III.
+- **Defend** (2-2, 4-1, 5-3; `ring.js`): the camp rolls to the centre of the screen, the view pulls back and the jet
+  locks onto a ring around it, guns facing outward. Push or point toward a side and the jet swings there the short way;
+  on touch, drag from anywhere. Waves come from every direction, each announced 1.4 s ahead by an arrow at the screen
+  edge (red Legion, green survivor, gold crate). Your guns can't reach inside the ring, so anything that slips past
+  rams the camp. Pickups gather on the ring for 12 s, and survivors wait there under a 14 s flare. When the airlift
+  timer ends the jet breaks off, scrolling resumes and the vanguard arrives as usual. If the camp falls, the mission fails.
+- **Evacuation** (1-3, 3-3, 5-1, 6-2): an open-map rescue run in its own file, `evac.js`. See below.
+- **Night raid** (2-1, 3-2, 4-3, 6-1): stealth, in its own file (`night.js`, `PLAY.night`). See below.
+
+  Only fire aimed at the convoy or camp can damage it (bullets aimed at your jet pass over the ground), along with drones
+  that ram it. Each hit does a flat amount, and convoy/camp health grows 45% per sector (the camp's also 25% per tier),
+  because enemy fire scales by sector and threat level.
+
+  Ring balance (`tools/ring_bot.js`, 2026-12-23, four runs a setting, no EMPs or abilities used): a bot deciding every
+  0.3 s holds Mk I on Pilot and Ace every time, usually with 40-70% of the camp left. It holds Mk II and Mk III on Pilot
+  too, except for one loss in four runs of 4-1 Mk II. One deciding
+  every 0.6 s holds Mk I on Cadet. A jet that never moves loses the camp every time.
+
+**Play styles** (`PLAY` in game.js): a mission type that plays differently lives in its own file and registers hooks for
+movement, aiming, camera zoom, drone movement and drawing. The hook list is in the comment above `PLAY`.
+
+#### Night raids (`night.js`)
+- **You set the pace.** The world only scrolls when you fly up the screen (`NIGHT.runY`/`holdY`); hang back and it stops.
+  The route is laid out by distance flown (`nightRoute`), not by time, with the same seeded layout every run.
+- **The guns are quiet until you fire:** hold F, J, the mouse button, the FIRE button (or a second finger), or B / RT on a pad.
+  Rounds reach 400 px. Shots, kills and explosions make noise (the ring), and anything in earshot turns to look.
+- **Searchlights and patrols** have a visible cone. Time in a cone fills the ring round the jet; when it's full that watcher
+  starts to radio in, and you have about 1.5 s to shoot it. Damage to watchers and marks is counted in shots, so stealth
+  plays the same on any loadout.
+- **Marks:** 4 or 5 per raid, 70% needed. They are the only counted kills, so they drive the kill medals and the rank.
+- **The alarm** frees the guns (normal auto-fire) and sends hunter waves for 16 s or more. Standing in a light slows the countdown.
+- **The ending:** never raise the alarm and you slip away with a bonus and no vanguard fight; raise it and the vanguard is waiting.
+- An EMP while hidden is a 5 s blackout instead of a bomb. The Phantom's cloak hides you; Salvo, Chain Lightning and
+  Command Strike are loud. Mk III's 30-kill chain medal becomes "Never raise the alarm", and the rank's Chain row is Stealth.
+- Balance (bot, 2026-12-23): all four raids can be finished without an alarm at Mk I and at Mk III. Alarm waves put out two
+  to four times the fire of an ordinary stretch.
+
+#### Evacuation: the rescue run (`evac.js`)
+- **Map:** 3400 x 3800, any direction, with the lift near the middle. Guards sleep until the view comes near, and hunter
+  squads come after you, faster when you carry people. There is no vanguard: the mission ends when the lift leaves.
+- **Rescue:** 12 to 14 survivors light flares in waves of four, the first ones nearest the lift. Hover to winch them up (the flare
+  holds meanwhile), then unload on the lift pad. A survivor only counts once unloaded. Three seats (four on the Lifeline), 15% off
+  your top speed per passenger, and +25% stars a head for each extra passenger on the trip. Losing more than half fails the mission.
+- **Controls:** keys and pads fly directly, touch gets a stick wherever the finger lands, and the jet flies toward the mouse. The
+  nose follows the flight path and swings onto drones ahead of it, or onto any drone while hovering.
+- **How it works:** entities stay in screen coordinates and `shiftWorld()` moves them all when the camera moves. Terrain,
+  survivors, sleeping guards and stray stars are kept in map coordinates. `bgX` is the sideways ground offset.
+- **Balance (bot, 2026-12-23):** `tools/evac_bot.js` flies the mission. On Pilot, at 8 / 30 / 50 / 75% upgrades for the four missions, it takes
+  about 110 to 120 s and earns close to the old version's stars. Slowed to 75% pace with 0.4 s reactions it still clears all four, losing one or
+  two survivors. With no upgrades on Cadet it clears 1-3 seven times in eight.
+
+### Speed Runs (`speedrun.js`)
+One side-scrolling race per sector, on the mission board between the missions and Star Rush. The 24 campaign missions are
+unchanged. `LV.speed` hands `update()`, `render()`, `finishLevel()` and the ability button over to `srUpdate`, `srRender`,
+`srFinish` and `srBoost`; jets, upgrades, rounds, stars, explosions and radio are shared.
+- **Rings** add time (1.05 / .85 / .72 s by difficulty) and throttle. A miss costs throttle and the streak. Small **gold rings** sit
+  off the line, add 2.5 s and cost nothing to skip. From sector 3 some rings move. The run fails when the clock hits zero.
+- **Guns** run at double rate with at least three barrels, angled rounds and homing rockets on every jet; upgrades add to that.
+  There is no enemy fire. Flying into a target costs 1.5 s and speed, not hull.
+- **Boost** (the ship ability button) charges over six rings, rams through targets and widens the ring catch.
+- **Targets**: Legion drones, fuel-drum walls that chain-explode, ground silos, radars and depots. Wrecks burst into stars, worth
+  a quarter of face value (`SR.PAY`) because so many fall.
+- **Medals**, paid once each: finish, 90% of rings, par time. Saved as `save.speed[s] = { t: best time, m: [3 flags] }`.
+- Chains flown here don't count towards the chain commendations, because rings hold a chain open.
+
+Bot check (2026-12-23, Cadet): flying every ring in sector 1 finishes in 40.5 s against a 42 s par; skipping 30% still
+finishes; skipping half runs out of time. Stars per run are about 0.8k / 3.5k / 11k in sectors 1 / 3 / 6, close to Star Rush.
 
 ### Ship abilities (`ABIL` in game.js)
 Each airframe has one ability on a cooldown. The ring button fills as it charges.
@@ -329,6 +401,10 @@ Canvas 2D with a pseudo-3D look; ships, units, bosses, pickups and the ground ar
 - `story.js`: the whole script: cast, scenes, mission radio, boss voices, chatter, data cores (loaded before game.js)
 - `style.css`: UI styling
 - `audio.js`: synthesised sound effects and the procedural march (`SND`)
+- `night.js`: the Night Raid play style (loaded after game.js, registered in `PLAY`)
+- `ring.js`: the Defend ring, plugged in through `PLAY`
+- `speedrun.js`: the side-scrolling Speed Runs (loaded after `game.js`)
+- `evac.js`: the Evacuation play style (loaded after game.js, registers `PLAY.evac`)
 - `game.js`: everything else: save (localStorage key `jarvisforce.save.v1`), upgrade/stat tables, seeded
   level generator (`genLevel`, `genRush`), entities and bosses, rendering (all procedural vector art, no assets),
   results/medals, the radio engine, and Jarvis quips.

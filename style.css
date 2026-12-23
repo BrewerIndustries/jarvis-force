@@ -55,6 +55,7 @@ canvas{position:absolute;inset:0;width:540px;height:960px;display:block}
 .pip{width:7px;height:7px;border-radius:50%;background:#26405c}
 .pip.on{background:var(--gold);box-shadow:0 0 6px var(--gold)}
 .rush{margin-top:8px;width:100%;font-size:13px;background:linear-gradient(180deg,#5b4410,#33260a);border-color:var(--gold);color:var(--gold)}
+.rush.speed{background:linear-gradient(180deg,#12506b,#0a2c40);border-color:var(--cyan);color:#9fecff}
 .upg{display:grid;grid-template-columns:1fr auto;gap:4px 12px;background:var(--panel);border:1px solid var(--line);
   border-radius:12px;padding:12px 14px;margin-bottom:10px}
 .upg h4{margin:0;font-family:Orbitron;font-size:15px;letter-spacing:.04em}

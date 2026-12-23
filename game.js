@@ -44,7 +44,7 @@ function rng(seed) {
 /* ------------------------------ SAVE ------------------------------ */
 const SAVE_KEY = 'jarvisforce.save.v1';
 function defSave() {
-  return { sv: 2, stars: 0, total: 0, up: {}, lv: {}, bonus: {}, ach: {}, seen: {}, intel: {}, diff: 0, ships: {}, ship: 'ember',
+  return { sv: 2, stars: 0, total: 0, up: {}, lv: {}, bonus: {}, speed: {}, ach: {}, seen: {}, intel: {}, diff: 0, ships: {}, ship: 'ember',
     daily: { last: '', streak: 0 },
     stats: { kills: 0, rescues: 0, bosses: 0, bestCombo: 0, vetClears: 0, nobombBoss: 0, missions: 0, hives: 0 } };
 }
@@ -100,6 +100,7 @@ function missionRank() {
     ['Chain', Math.min(15, Math.round(run.bestCombo / 2)), 15],
     ['Speed', Math.round(15 * clamp(1 - (over - 30) / 70, 0, 1)), 15],
   ];
+  hook('rank', parts);
   const pts = parts.reduce((a, p) => a + p[1], 0);
   return { pts, parts, r: pts >= 90 ? 'S' : pts >= 75 ? 'A' : pts >= 55 ? 'B' : 'C' };
 }
@@ -346,6 +347,8 @@ const ACH = [
   { id: 'maxup', ic: '🔧', name: 'Fully Tuned', desc: 'Max out any upgrade', r: 600, t: () => UPG.some(u => ul(u.id) >= u.max) },
   { id: 'rush', ic: '✨', name: 'Star Chaser', desc: 'Clear a Star Rush stage', r: 300, t: () => Object.keys(save.bonus).length > 0 },
   { id: 'rushall', ic: '🌠', name: 'Constellation', desc: 'Clear every Star Rush stage', r: 2000, t: () => Object.keys(save.bonus).length >= SECTORS.length },
+  { id: 'speed', ic: '🏁', name: 'Need for Rings', desc: 'Finish a Speed Run', r: 300, t: () => Object.values(save.speed).some(r => r.m[0]) },
+  { id: 'speedall', ic: '🚀', name: 'Faster Than Orders', desc: 'Earn all 3 medals on every Speed Run', r: 3000, t: () => SECTORS.every((_, s) => save.speed[s]?.m.every(Boolean)) },
   { id: 'half', ic: '📡', name: 'Signal Restored', desc: 'Clear the Frozen Relay', r: 1000, t: () => save.lv[11]?.done },
   { id: 'storm', ic: '⛈️', name: 'Eye of the Storm', desc: 'Defeat the Thunderhead', r: 1500, t: () => save.lv[19]?.done },
   { id: 'intel', ic: '💾', name: 'Archivist', desc: 'Recover all 12 Legion data cores', r: 2500, t: () => Object.keys(save.intel || {}).length >= INTEL.length },
@@ -415,10 +418,10 @@ function addWave(tl, w, t, R, s) {
 
 // ---- mission types: most missions get a twist on top of the usual sweep. Bosses stay plain.
 const MODES = {
-  escort: { name: 'ESCORT', brief: 'Keep the convoy alive to the end of the run', c: '#ffb347' },
-  defend: { name: 'DEFEND', brief: 'Hold the line over the survivor camp until the airlift', c: '#4cdf8a' },
-  evac:   { name: 'EVACUATION', brief: 'Pull survivors out before their flares burn out', c: '#ff7a5a' },
-  night:  { name: 'NIGHT RAID', brief: 'Fly by searchlight. Their guns still glow', c: '#9fb8ff' },
+  escort: { name: 'ESCORT', brief: 'Fly up to scout the road, drop back to cover the trucks', c: '#ffb347' },
+  defend: { name: 'DEFEND', brief: 'Circle the camp and hold off every side until the airlift', c: '#4cdf8a' },
+  evac:   { name: 'EVACUATION', brief: 'Open map: fly survivors to the lift before their flares die', c: '#ff7a5a' },
+  night:  { name: 'NIGHT RAID', brief: 'Stay out of the light. Hit the marks. Slip away', c: '#9fb8ff' },
 };
 const MODE_OF = { 1: 'escort', 2: 'evac', 4: 'night', 5: 'defend', 8: 'escort', 9: 'night', 10: 'evac', 12: 'defend', 14: 'night',
   16: 'evac', 17: 'escort', 18: 'defend', 20: 'night', 21: 'evac', 22: 'escort' };
@@ -444,21 +447,18 @@ function genLevel(L, tier = 0) {
   // the Hive: launches drones until destroyed
   if ((s >= 1 && idx === 2) || (s >= 3 && idx >= 1)) addWave(tl, 'hive', len * .72, R, s);
   const mode = MODE_OF[L] || null;
-  if (mode === 'defend') { // the camp rolls in, the world stops, and the Legion throws everything at it
-    const tc = len * .26; tl.push({ t: tc, type: '_camp', x: W / 2 });
-    for (let t2 = tc + 11; t2 < tc + 38; t2 += 3.2 + R() * 1.2) { const n0 = tl.length; addWave(tl, ['divers', 'helis', 'fighters', 'vee', 'tanks'][Math.floor(R() * 5)], t2, R, s); for (let k = n0; k < tl.length; k++) tl[k].tgt = 1; }
-  }
-  if (mode === 'escort') for (let t2 = 8; t2 < len - 4; t2 += 9 + R() * 4) { const n0 = tl.length; addWave(tl, 'divers', t2, R, s); for (let k = n0; k < tl.length; k++) tl[k].tgt = 1; }
-  const nSurv = 3 + Math.floor(s / 2) + (mode === 'evac' ? 3 : 0);
-  for (let i = 0; i < nSurv; i++) tl.push({ t: len * (i + .5) / nSurv + R() * 4 - 2, type: 'survivor', x: 70 + R() * (W - 140), evac: mode === 'evac', ty: 180 + R() * (H * .5) });
+  const nSurv = 3 + Math.floor(s / 2);
+  for (let i = 0; i < nSurv; i++) tl.push({ t: len * (i + .5) / nSurv + R() * 4 - 2, type: 'survivor', x: 70 + R() * (W - 140) });
   for (let i = 0; i < 2 + Math.ceil(s / 2); i++) tl.push({ t: 4 + R() * (len - 8), type: 'cache', x: 60 + R() * (W - 120) });
   const pa = partAt(L, tier);
   if (pa && !hasPart(pa.ship, pa.idx)) tl.push({ t: len * (.3 + R() * .4), type: 'salvage', x: 90 + R() * (W - 180), part: pa });
   const ii = INTEL_AT.indexOf(L); // a Legion data core, until it's been recovered
   if (ii >= 0 && !save.intel[ii]) tl.push({ t: len * (.42 + R() * .3), type: 'salvage', x: 90 + R() * (W - 180), intel: ii });
   tl.sort((a, b) => a.t - b.t); widen(tl);
-  return { L, s, idx, len, tl, major: idx === LEVELS_PER - 1, survivors: nSurv, rush: false, tier, part: pa, mode,
+  const lv = { L, s, idx, len, tl, major: idx === LEVELS_PER - 1, survivors: nSurv, rush: false, tier, part: pa, mode,
     label: `${s + 1}-${idx + 1}${tier ? ' ' + TIERS[tier].name : ''}`, name: idx === LEVELS_PER - 1 ? `Boss: ${SECTORS[s].boss}` : SECTORS[s].name };
+  if (PLAY[mode] && PLAY[mode].gen) PLAY[mode].gen(lv, R);
+  return lv;
 }
 
 // waves are authored for the 540px screen; stretch them across most of the wider world
@@ -483,8 +483,39 @@ let enemies = [], pb = [], eb = [], pickups = [], parts = [], texts = [], clouds
 let levelT = 0, gameT = 0, bgScroll = 0, shake = 0, flash = 0, boss = null, banner = null;
 let curSector = 0;
 let SCROLL = 70; // world scroll speed; a Defend mission brings it to a halt while you hold the line
+let bgX = 0; // how far the ground has moved sideways; only a mission with a free camera sets it
+const wrapX = x => ((x - bgX - XL) % WW + WW) % WW + XL; // keeps repeating ground detail fixed to the world
 const keys = {};
 let pointer = null;
+
+// ---- play styles: a mission type that plays differently registers PLAY[mode] = { ...hooks } in its own file,
+// loaded after this one. Every hook is optional. One marked * replaces the standard code when it returns true.
+//   gen(lv, R)      edit the level genLevel built           start()          end of newRun
+//   pre(dt)         before the background moves             update(dt)       after it, before the player moves
+//   move(dt) *      fly the ship and camera (set P.vx)      point(p, prev) * pointer moved (screen px; prev while dragging)
+//   hold()          true keeps the boss from arriving       spawn(e, ev)     a drone was created
+//   enemy(e, dt) *  move a drone (may set e.inRange)        gone(e)          false keeps a drone past the screen edge
+//   pickup(p, dt) * drift a pickup outside magnet range     allies(dt) *     run the units being protected
+//   ground()        drawn on the ground, below terrain      under()          drawn below ground units, zoomed with them
+//   drawAllies() *  hud() * (objective plate)               over()           drawn on top of the HUD
+//   dash() *        the Kestrel's dash                      haze()           Stormfront: drawn above the rain haze
+//   fire(dt) *      the ship's guns                         emp() *          the EMP charge
+//   hit(e, d)       returns the damage a drone takes        kill(e)          a drone was destroyed
+//   ability(id)     after a ship ability is used            tap(p, ev) *     pointer pressed (screen px)
+//   draw(e) *       draw a drone                            dark()           drawn over the world, under enemy fire
+//   medals          a list to use in place of MEDALS        award(all)       edit which medals were earned
+//   rank(parts)     edit the mission rank rows              bonus()          extra [label, stars] result lines
+// Shared state they may set: P.rot (where the nose and guns point; 0 = up, clockwise), e.rot (the same for a drone;
+// 0 = nose down), view (zoom about a screen point; the ground stays unzoomed) and YT/YB (visible world top and
+// bottom, for culling). newRun resets them all.
+const PLAY = {};
+const styleOf = () => (LV && !LV.rush && PLAY[LV.mode]) || null;
+const hook = (name, ...a) => { const m = styleOf(); return m && m[name] ? m[name](...a) : undefined; };
+const view = { z: 1, x: W / 2, y: H / 2 };
+let YT = 0, YB = H;
+const toWorld = p => ({ x: view.x + (p.x - view.x) / view.z + camX, y: view.y + (p.y - view.y) / view.z });
+function zoomIn() { if (view.z !== 1) { const vx = view.x + viewX; ctx.translate(vx, view.y); ctx.scale(view.z, view.z); ctx.translate(-vx, -view.y); } }
+function zoomed(fn) { ctx.save(); zoomIn(); fn(); ctx.restore(); }
 
 function newRun(level) {
   LV = level; ST = stats(); curSector = LV.s; TM = TIERS[LV.tier || 0]; TH = LV.rush ? NO_THREAT : threat(LV.L, LV.tier || 0, ST);
@@ -498,8 +529,7 @@ function newRun(level) {
   levelT = 0; boss = null; flash = 0; shake = 0; camX = 0; strikes = []; cine = null; SCROLL = 70; allies = [];
   run.lost = 0; run.objFail = null;
   radioStart();
-  if (LV.mode === 'escort') for (let i = 0; i < 3; i++) allies.push({ kind: 'truck', x: W / 2 + (i - 1) * 70, y: H * .64 + Math.abs(i - 1) * 26 + 34, hw: 22, hh: 34, hp: 240 * (1 + LV.s * .45), max: 240 * (1 + LV.s * .45), ph: i * 2.1, i });
-  LV.tl = LV.tl.slice();
+  LV.tl = LV.tl.slice(); P.rot = 0; bgX = 0; view.z = 1; YT = 0; YB = H;
   seedBg();
   banner = { a: LV.rush ? 'STAR RUSH' : `MISSION ${LV.label}`, b: LV.rush ? 'Grab everything that glitters' : LV.name, t: 3 };
   if (LV.mode) banner = { a: MODES[LV.mode].name, b: MODES[LV.mode].brief, t: 3.4 };
@@ -507,6 +537,7 @@ function newRun(level) {
   SND.music(LV.rush ? 'rush' : 'mission', LV.rush ? 900 + LV.s : LV.L * 7919 + 3, [0, -2, 2, -1, 1, -3][LV.s]); // Bb, Ab, C, A, B, G
   SND.takeoff(); SND.ambience(BIOMES[LV.s] === 'storm' ? 'rain' : null);
   if (TH.hp > 1.4 || TH.dmg > 1.3) setTimeout(() => toast(`⚠️ Legion threat ×${TH.hp.toFixed(1)}: they have up-armoured against your loadout${TH.dmg > 1.1 ? ` and load heavier rounds (×${TH.dmg.toFixed(1)})` : ''}.`), 1200);
+  hook('start');
 }
 
 /* ---------------------------- BACKGROUND ---------------------------- */
@@ -652,6 +683,10 @@ function paintSurf(k, path, x, y, sc, a, mode) {
 function drawGroundTex(B) {
   const im = GROUND[B]; if (!im) return false;
   const off = bgScroll % GT;
+  if (bgX) { // free camera: square tiles, repeating both ways
+    for (let y = off - GT; y < H; y += GT) for (let x = -(bgX % GT) - GT; x < XR + 30; x += GT) ctx.drawImage(im, x, y, GT + 1, GT + 1);
+    return true;
+  }
   for (let y = off - GT; y < H; y += GT) ctx.drawImage(im, XL - 30, y, WW + 60, GT + 1);
   return true;
 }
@@ -1198,7 +1233,7 @@ function drawGround(S) {
   if (B === 'isles') {
     ctx.fillStyle = '#fff';
     for (let i = 0; i < 18; i++) { // sun glints and gentle swell
-      const y = ((i * 97 + bgScroll * .9) % (H + 40)) - 20, x = XL + (i * 173) % WW;
+      const y = ((i * 97 + bgScroll * .9) % (H + 40)) - 20, x = wrapX(XL + (i * 173) % WW);
       ctx.globalAlpha = .05 + .05 * Math.sin(bgT * 2 + i); ctx.fillRect(x, y, 40 + (i * 31) % 80, 2);
     }
     ctx.globalAlpha = 1;
@@ -1229,9 +1264,9 @@ function drawGround(S) {
     for (let y = off - 64; y < H; y += 64) { ctx.moveTo(XL - 30, y + .5); ctx.lineTo(XR + 30, y + .5); }
     }
     ctx.stroke();
-    for (const [x, c] of [[-40, pal.cyan], [64, pal.neon], [256, pal.cyan], [448, pal.neon], [580, pal.cyan]]) { // conduits with pulses running down them
+    for (const [x0, c] of [[-40, pal.cyan], [64, pal.neon], [256, pal.cyan], [448, pal.neon], [580, pal.cyan]]) { const x = wrapX(x0); // conduits with pulses running down them
       ctx.fillStyle = c; ctx.globalAlpha = .25; ctx.fillRect(x - 3, 0, 6, H); ctx.globalAlpha = 1;
-      for (let k = 0; k < 3; k++) { const y = (bgT * 260 + k * 340 + x) % (H + 80) - 40; const g = ctx.createLinearGradient(0, y - 40, 0, y); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, c); ctx.fillStyle = g; ctx.fillRect(x - 3, y - 40, 6, 40); }
+      for (let k = 0; k < 3; k++) { const y = (bgT * 260 + k * 340 + x0) % (H + 80) - 40; const g = ctx.createLinearGradient(0, y - 40, 0, y); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, c); ctx.fillStyle = g; ctx.fillRect(x - 3, y - 40, 6, 40); }
     }
   }
 }
@@ -1250,7 +1285,7 @@ function drawWaves(S, tex) {
   for (let r = -1; r < H / sp + 2; r++) {
     // each row keeps the same wave train but its own height and phase, so the sea is not a stripe pattern
     const row = base - r, hv = hash(row, 11), amp = A * (.72 + hv * .56), y0 = r * sp + off - sp + (hv - .5) * sp * .55, ph = row * 1.7 + hv * 1.4;
-    const yAt = x => y0 + amp * Math.sin(x * .021 + bgT * 1.3 + ph) + amp * .5 * Math.sin(x * .049 - bgT * .8 + ph * 2);
+    const yAt = x => y0 + amp * Math.sin((x + bgX) * .021 + bgT * 1.3 + ph) + amp * .5 * Math.sin((x + bgX) * .049 - bgT * .8 + ph * 2);
     const x0 = XL - 24, x1 = XR + 24;
     // one shared vertical gradient per frame (the rows are translated onto it), not one per row
     ctx.save(); ctx.translate(0, y0);
@@ -1263,13 +1298,13 @@ function drawWaves(S, tex) {
     ctx.beginPath(); for (let x = x0; x <= x1; x += 16) { const y = yAt(x); x > x0 ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
     if (bgVar >= 1) { // whitecaps on the highest crests
       ctx.fillStyle = 'rgba(255,255,255,.55)';
-      for (let x = x0 + 6; x < x1; x += 24) { const d = Math.sin(x * .021 + bgT * 1.3 + ph); if (d < -.85) { ctx.beginPath(); ctx.arc(x, yAt(x) - 1, 1.5 + bgVar * .6, 0, 7); ctx.fill(); } }
+      for (let x = x0 + 6; x < x1; x += 24) { const d = Math.sin((x + bgX) * .021 + bgT * 1.3 + ph); if (d < -.85) { ctx.beginPath(); ctx.arc(x, yAt(x) - 1, 1.5 + bgVar * .6, 0, 7); ctx.fill(); } }
     }
     // drifting foam streaks in the troughs
     if ((row & 2) === 0) {
       ctx.strokeStyle = `rgba(230,246,255,${.09 + hv * .07})`; ctx.lineWidth = 1;
       ctx.beginPath();
-      const sx = (row * 137.5) % WW + XL, len = 40 + hv * 90;
+      const sx = wrapX((row * 137.5) % WW + XL), len = 40 + hv * 90;
       for (let k = 0; k < 3; k++) { const x = sx + k * 70, y = y0 + sp * .62 + k * 6; ctx.moveTo(x, y); ctx.lineTo(x + len * .5, y + 3); ctx.lineTo(x + len, y + 1); }
       ctx.stroke();
     }
@@ -1279,7 +1314,8 @@ function drawWaves(S, tex) {
 function drawBg() {
   const S = SECTORS[curSector];
   drawGround(S);
-  drawDecals();
+  zoomed(drawDecals);
+  hook('ground');
   shadowPass(() => { for (const o of terrain) drawTerrainObj(o, S); }, 0, 0, .3);
   for (const o of terrain) if (o.beh !== 'tall') drawTerrainObj(o, S);
 }
@@ -1442,13 +1478,13 @@ function drawFields() { // patchwork fields and hedgerows scrolling under the ra
   }
 }
 function drawStormHaze() { // rain haze over the ground; lightning burns through it
-  const a = .5 * (1 - storm.light * .85);
+  const a = (.5 - (1 - view.z) * 1.2) * (1 - storm.light * .85); // thinner when a mission zooms out: things get smaller
   ctx.fillStyle = `rgba(16,22,30,${a})`; ctx.fillRect(XL - 40, 0, WW + 80, H);
-  for (const e of enemies) if (e.type === 'survivor' || e.type === 'salvage') { // flares so they can still be found
+  zoomed(() => { for (const e of enemies) if (e.type === 'survivor' || e.type === 'salvage') { // flares so they can still be found
     const k = (gameT * 1.2 + e.x * .01) % 1;
     ctx.strokeStyle = e.type === 'survivor' ? `rgba(255,120,80,${1 - k})` : `rgba(127,227,255,${1 - k})`; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(e.x, e.y, 14 + k * 26, 0, 7); ctx.stroke();
-  }
+  } });
 }
 // Each cloud bank is ~26 radial gradients. They are painted once when the bank forms (plain, and fully
 // lightning-lit) and stamped after that; a strike cross-fades the lit copy in.
@@ -1501,9 +1537,6 @@ function drawStrikes() {
 /* ------------------------------ SPAWN ------------------------------ */
 function spawn(ev) {
   if (ev.type === 'stars') { dropStars(ev.x, -20, ev.n, 120); return; }
-  if (ev.type === '_camp') { // camp HP scales with the sector, as enemy fire does
-    const hp = 720 * (1 + LV.s * .45); allies.push({ kind: 'camp', x: ev.x, y: -90, hw: 110, hh: 52, hp, max: hp, hold: null }); return;
-  }
   const d = ET[ev.type], s = LV.s, hpm = (1 + LV.L * .8 + s * .1) * TM.hp * TH.hp;
   const e = { type: ev.type, x: ev.x, y: ev.y ?? -40, x0: ev.x, hp: d.hp * hpm, maxHp: d.hp * hpm, r: d.r, mv: ev.mv || d.mv,
     t: 0, fireRate: d.fr ? d.fr / ((1 + s * .24) * DIFFS[save.diff].fire * TM.fire * TH.fire) : 0, counted: !d.neutral && !d.nocount && ev.counted !== false,
@@ -1511,8 +1544,7 @@ function spawn(ev) {
     amp: ev.amp || 120, dir: ev.dir || 1, ty: ev.ty || 200, ang: Math.PI / 2, flash: 0, vx: ev.vx || 0, vy: ev.vy || 0, prog: 0,
     spawnT: ev.type === 'hive' ? 1.5 : 2.5, arm: -1, aiming: 0, burst: 0, burstT: 0, bay: 0, part: ev.part, intel: ev.intel, loyal: !!ev.loyal };
   if (ev.type === 'mini' || ev.type === 'mine' || ev.type === 'splitter') e.x = e.x0 = clamp(e.x, XL + 30, XR - 30);
-  if (LV.mode === 'escort' || LV.mode === 'defend') e.ally = !!ev.tgt || Math.random() < .45; // some of them go for the people you're protecting
-  if (ev.evac) { e.evac = 1; e.ty = ev.ty; e.life = 13; e.life0 = 13; }
+  if (LV.mode === 'escort') e.ally = !!ev.tgt || Math.random() < .45; // some of them go for the people you're protecting
   e.fire = e.fireRate ? e.fireRate * (.4 + Math.random() * .6) : 0;
   if (e.type === 'bomber') { e.x = e.dir > 0 ? XL - 60 : XR + 60; }
   // armoured elites: tougher, faster-firing, worth double
@@ -1523,6 +1555,7 @@ function spawn(ev) {
   if (ev.type === 'heli' || ev.type === 'lifter') SND.rotor(ev.type === 'lifter' ? 9 : 6);
   if (ev.type === 'bomber') SND.flyby();
   if (LV.rush) { e.fireRate = 0; e.stars *= 3; }
+  hook('spawn', e, ev);
   if (e.counted) run.total++;
   enemies.push(e);
   return e;
@@ -1786,7 +1819,8 @@ function gainPower(k) {
 }
 function hurtAlly(a, d) {
   if (a.dead || a.safe || run.endT > 0) return;
-  a.hp -= d * .5 * Math.min(1, DIFFS[save.diff].dmg); // Ace already brings more fire; don't also make each hit hurt more a.flash = .1; sparks(a.x + rand(-a.hw, a.hw) * .5, a.y + rand(-a.hh, a.hh) * .5, '#ffb070', 3);
+  a.hp -= d * .5 * Math.min(1, DIFFS[save.diff].dmg); // Ace already brings more fire; don't also make each hit hurt more
+  a.flash = .1; sparks(a.x + rand(-a.hw, a.hw) * .5, a.y + rand(-a.hh, a.hh) * .5, '#ffb070', 3);
   if (a.hp <= 0) {
     a.dead = true; boom(a.x, a.y, a.kind === 'camp' ? 60 : 30); scorch(a.x, a.y, a.kind === 'camp' ? 90 : 40); shake = Math.max(shake, 8); SND.bigBoom(sndPan(a.x));
     texts.push({ x: a.x, y: a.y - 40, s: a.kind === 'camp' ? 'THE CAMP HAS FALLEN' : 'CONVOY TRUCK LOST', c: '#ff5a4f', t: 1.6, sz: 16 });
@@ -1804,110 +1838,27 @@ function updAllies(dt) {
       if (!e.dead && e.ally && e.type === 'diver' && Math.abs(e.x - a.x) < a.hw + e.r * .6 && Math.abs(e.y - a.y) < a.hh + e.r * .6) {
         e.dead = true; boom(e.x, e.y, e.r); hurtAlly(a, 16); if (a.dead) break;
       }
-    if (a.kind === 'truck') { // they drive up the road at the scroll speed, weaving round potholes
-      a.x += Math.sin(gameT * .5 + a.ph) * 14 * dt;
-      if (!a.dead && run.endT > 0) a.y -= 160 * dt;
-      if (a.dead) a.y += SCROLL * dt;
-      if (!a.dead && Math.random() < dt * 8) parts.push({ kind: 'smoke', x: a.x + rand(-6, 6), y: a.y + a.hh, vx: rand(-6, 6), vy: SCROLL * .6, t: .6, max: .6, sz: rand(4, 7), grow: 10, drag: .97 });
-    } else if (a.kind === 'camp') {
-      const holdY = H * .6;
-      if (a.hold == null && a.y >= holdY) { a.hold = 30; banner = { a: 'HOLD THE LINE', b: 'Airlift inbound in 30 seconds', t: 2.6, warn: true }; SND.warn(); }
-      if (a.hold > 0 && !a.dead) {
-        a.hold -= dt; SCROLL += (0 - SCROLL) * Math.min(1, dt * 1.6);
-        if (a.hold <= 0) {
-          const v = Math.round((120 + LV.L * 20) * DIFFS[save.diff].stars * TM.stars * (a.hp / a.max + .5));
-          run.stars += v; run.rescueStars += v; SND.rescue(); a.safe = true;
-          banner = { a: 'AIRLIFT COMPLETE', b: `Camp evacuated · +${v}★`, t: 2.4 };
-          for (let i = 0; i < 8; i++) sparks(a.x + rand(-a.hw, a.hw), a.y + rand(-a.hh, a.hh), '#4cdf8a', 3);
-        }
-      } else SCROLL += (70 - SCROLL) * Math.min(1, dt * 1.2);
-      a.y += SCROLL * dt;
-    }
   }
   allies = allies.filter(a => a.y < H + 140);
   if (!allies.some(a => a.kind === 'camp')) SCROLL += (70 - SCROLL) * Math.min(1, dt * 1.2);
   if (Math.abs(SCROLL - 70) < .05) SCROLL = 70;
 }
-function drawAllies() {
-  for (const a of allies) {
-    ctx.save(); ctx.translate(a.x, a.y);
-    if (a.kind === 'truck') {
-      if (a.dead) { ctx.fillStyle = 'rgba(20,14,10,.8)'; ctx.fillRect(-a.hw, -a.hh, a.hw * 2, a.hh * 2); ctx.restore(); continue; }
-      if (BIOMES[curSector] === 'isles' || BIOMES[curSector] === 'seas') { // over water the convoy is a string of landing craft
-        ctx.strokeStyle = 'rgba(235,245,255,.4)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-a.hw + 2, a.hh - 2); ctx.lineTo(-a.hw - 16, a.hh + 46); ctx.moveTo(a.hw - 2, a.hh - 2); ctx.lineTo(a.hw + 16, a.hh + 46); ctx.stroke();
-        ctx.fillStyle = 'rgba(235,245,255,.18)'; ctx.fillRect(-a.hw + 4, a.hh, a.hw * 2 - 8, 30);
-        ctx.fillStyle = a.flash > 0 ? '#fff' : '#7d8794'; ctx.beginPath(); ctx.moveTo(0, -a.hh - 8); ctx.quadraticCurveTo(a.hw + 4, -a.hh + 14, a.hw, a.hh); ctx.lineTo(-a.hw, a.hh); ctx.quadraticCurveTo(-a.hw - 4, -a.hh + 14, 0, -a.hh - 8); ctx.fill();
-        ctx.fillStyle = '#5c6570'; ctx.fillRect(-a.hw + 5, -a.hh + 12, a.hw * 2 - 10, a.hh * 2 - 18);
-        ctx.fillStyle = '#c9b48a'; for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) { ctx.beginPath(); ctx.arc(-6 + c * 12, -a.hh + 22 + r * 14, 4, 0, 7); ctx.fill(); }
-        ctx.fillStyle = '#4cdf8a'; ctx.fillRect(-a.hw + 2, a.hh - 10, a.hw * 2 - 4, 4);
-        ctx.restore(); continue;
-      }
-      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-a.hw + 6, -a.hh + 8, a.hw * 2, a.hh * 2);
-      ctx.fillStyle = '#2b3340'; ctx.fillRect(-a.hw - 3, -a.hh + 6, 6, 18); ctx.fillRect(a.hw - 3, -a.hh + 6, 6, 18); ctx.fillRect(-a.hw - 3, a.hh - 24, 6, 18); ctx.fillRect(a.hw - 3, a.hh - 24, 6, 18);
-      ctx.fillStyle = a.flash > 0 ? '#fff' : '#c9b48a'; ctx.fillRect(-a.hw, -a.hh + 16, a.hw * 2, a.hh * 2 - 16);
-      ctx.fillStyle = a.flash > 0 ? '#fff' : '#8f7d58'; ctx.fillRect(-a.hw + 3, -a.hh, a.hw * 2 - 6, 18);
-      ctx.fillStyle = '#9fd6ff'; ctx.fillRect(-a.hw + 6, -a.hh + 3, a.hw * 2 - 12, 5);
-      ctx.fillStyle = '#4cdf8a'; ctx.fillRect(-4, -a.hh + 26, 8, 22); ctx.fillRect(-11, -a.hh + 33, 22, 8);
-    } else {
-      if (a.dead) { ctx.restore(); continue; }
-      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(8, 10, a.hw + 8, a.hh + 8, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = '#5b4a36'; ctx.beginPath(); ctx.ellipse(0, 0, a.hw + 6, a.hh + 6, 0, 0, 7); ctx.fill(); // sandbag ring
-      ctx.strokeStyle = '#8a7556'; ctx.lineWidth = 6; ctx.setLineDash([10, 5]); ctx.beginPath(); ctx.ellipse(0, 0, a.hw + 4, a.hh + 4, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-      const tents = [[-70, -16], [-24, -26], [24, -20], [70, -10], [-50, 22], [0, 20], [50, 24]];
-      for (const [tx, ty] of tents) {
-        ctx.fillStyle = a.flash > 0 ? '#fff' : '#d8cfb4'; ctx.beginPath(); ctx.moveTo(tx - 15, ty + 10); ctx.lineTo(tx, ty - 12); ctx.lineTo(tx + 15, ty + 10); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#a89c7c'; ctx.beginPath(); ctx.moveTo(tx, ty - 12); ctx.lineTo(tx + 15, ty + 10); ctx.lineTo(tx + 3, ty + 10); ctx.closePath(); ctx.fill();
-      }
-      ctx.fillStyle = '#4cdf8a'; ctx.fillRect(-3, -a.hh - 30, 3, 30); ctx.fillRect(0, -a.hh - 30, 18, 11); // flag
-      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .5 + .2 * Math.sin(gameT * 9);
-      ctx.drawImage(SPR.fire, -10, 30, 20, 20); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; // campfire
-    }
-    ctx.restore();
-  }
-}
 function drawObjective() {
-  if (!LV.mode || LV.rush) return;
-  const M = MODES[LV.mode]; let txt = null, k = null;
-  if (LV.mode === 'escort') { const alive = allies.filter(a => !a.dead); txt = `CONVOY ${alive.length}/3`; k = allies.reduce((s, a) => s + Math.max(0, a.hp), 0) / allies.reduce((s, a) => s + a.max, 0); }
-  else if (LV.mode === 'defend') { const c = allies.find(a => a.kind === 'camp'); if (c && !c.dead) { txt = c.hold == null ? 'CAMP INBOUND' : c.hold > 0 ? `HOLD ${Math.ceil(c.hold)}s` : 'CAMP SAFE'; k = c.hp / c.max; } }
-  else if (LV.mode === 'evac') { const need = Math.ceil(LV.survivors / 2); txt = `EVAC ${run.rescued}/${need} needed${run.lost ? ` · ${run.lost} lost` : ''}`; }
-  if (!txt) return;
+  hook('hud');
+}
+function objectivePlate(txt, k, c) { // k: 0..1 draws a health bar, null leaves it out
   const w = 190, x = W / 2 - w / 2, y = 92;
   panel(x, y, w, k == null ? 24 : 32, 7);
-  ctx.fillStyle = M.c; ctx.font = '800 11px Orbitron, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(txt, W / 2, y + 16);
-  if (k != null) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x + 12, y + 22, w - 24, 4); ctx.fillStyle = k > .35 ? M.c : '#ff5a4f'; ctx.fillRect(x + 12, y + 22, (w - 24) * clamp(k, 0, 1), 4); }
+  ctx.fillStyle = c; ctx.font = '800 11px Orbitron, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(txt, W / 2, y + 16);
+  if (k != null) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x + 12, y + 22, w - 24, 4); ctx.fillStyle = k > .35 ? c : '#ff5a4f'; ctx.fillRect(x + 12, y + 22, (w - 24) * clamp(k, 0, 1), 4); }
 }
-// night: everything dark except the searchlight ahead of the jet, muzzle-glow on the enemy and fire
-let nightCv = null;
-function drawNight() {
-  if (!nightCv) { nightCv = document.createElement('canvas'); }
-  if (nightCv.width !== cv.width) { nightCv.width = cv.width; nightCv.height = cv.height; }
-  const n = nightCv.getContext('2d'); n.setTransform(K, 0, 0, K, 0, 0);
-  n.globalCompositeOperation = 'source-over'; n.clearRect(0, 0, W, H);
-  n.fillStyle = 'rgba(3,6,18,.8)'; n.fillRect(0, 0, W, H);
-  n.globalCompositeOperation = 'destination-out';
-  const hole = (x, y, r, a) => { if (!(r > 0) || !isFinite(x + y)) return; const g = n.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); n.fillStyle = g; n.beginPath(); n.arc(x, y, r, 0, 7); n.fill(); };
-  const sx = x => x - camX;
-  if (!P.dead) {
-    hole(sx(P.x), P.y, 110, 1);
-    n.save(); n.translate(sx(P.x), P.y - 30); // searchlight cone, swinging a little with the stick
-    n.rotate(clamp(P.vx / 2500, -.25, .25));
-    const g = n.createLinearGradient(0, 0, 0, -460); g.addColorStop(0, 'rgba(0,0,0,.95)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    n.fillStyle = g; n.beginPath(); n.moveTo(-18, 0); n.lineTo(-150, -460); n.lineTo(150, -460); n.lineTo(18, 0); n.closePath(); n.fill(); n.restore();
-  }
-  for (const e of enemies) if (!e.dead && e.y > -40) hole(sx(e.x), e.y, e.r * (e.boss ? 3 : 2.2), e.boss ? .8 : .55);
-  for (const p of parts) if ((p.kind === 'fire' || p.kind === 'flash') && p.t > 0) hole(sx(p.x), p.y, p.sz * 1.4, .7);
-  for (const a of allies) if (!a.dead) hole(sx(a.x), a.y, a.hw * 1.6, .5);
-  for (const p of pickups) if (p.kind !== 'star' || p.v >= 5) hole(sx(p.x), p.y, 30, .6);
-  for (const o of terrain) if (o.beh === 'tall' && o.y > -60 && o.y < H + 60) { // tower searchlights sweep the ground
-    const a = Math.sin(bgT * .7 + o.x) * 1.2 + Math.PI / 2;
-    n.save(); n.translate(sx(o.x), o.y); n.rotate(a - Math.PI / 2);
-    const g = n.createLinearGradient(0, 0, 0, 260); g.addColorStop(0, 'rgba(0,0,0,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    n.fillStyle = g; n.beginPath(); n.moveTo(-6, 0); n.lineTo(-60, 260); n.lineTo(60, 260); n.lineTo(6, 0); n.closePath(); n.fill(); n.restore();
-  }
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(nightCv, 0, 0); ctx.restore();
+function addPB(x, y, vx, vy, dmg, r, kind) { pb.push({ x, y, vx, vy, dmg, r, kind, pierce: kind === 'b' ? (ST.pierce || 0) : 0, lastHit: null, rot: P.rot }); }
+// guns are laid out for a ship pointing up; these turn a muzzle offset and a velocity to where the nose points
+function gun(ox, oy, vx, vy, dmg, r, kind) {
+  const c = Math.cos(P.rot), n = Math.sin(P.rot);
+  addPB(P.x + ox * c - oy * n, P.y + ox * n + oy * c, vx * c - vy * n, vx * n + vy * c, dmg, r, kind);
 }
-function addPB(x, y, vx, vy, dmg, r, kind) { pb.push({ x, y, vx, vy, dmg, r, kind, pierce: kind === 'b' ? (ST.pierce || 0) : 0, lastHit: null }); }
+function muzzle(ox, oy, t, sz) { const c = Math.cos(P.rot), n = Math.sin(P.rot); parts.push({ kind: 'flash', x: P.x + ox * c - oy * n, y: P.y + ox * n + oy * c, t, max: t, sz, mz: true, rot: P.rot }); }
 const BULLET = {
   drone: { glow: 'rgba(255,84,48,.42)', body: '#ff6a4a', core: '#fff3d0' },
   boss: { glow: 'rgba(255,60,210,.45)', body: '#ff4fd8', core: '#fff0fb' },
@@ -1931,6 +1882,7 @@ const aim = e => {
 
 function hurtEnemy(e, d, silent) {
   if (e.dead || e.nohit) return;
+  d = hook('hit', e, d) ?? d;
   if (Math.random() < ST.crit) { d *= 2; if (!silent && Math.random() < .3) texts.push({ x: e.x + rand(-10, 10), y: e.y - 10, s: 'CRIT', c: '#ffd34d', t: .5, sz: 14 }); }
   if (ST.od) d *= 1 + ST.od * Math.min(run.combo, 40) / 40;
   if (e.boss && e.armored) { // parts still standing: the core shrugs most of it off
@@ -1943,6 +1895,7 @@ function hurtEnemy(e, d, silent) {
 
 function killEnemy(e) {
   e.dead = true;
+  hook('kill', e);
   boom(e.x, e.y, e.r);
   if (!e.boss && e.y > 0 && e.y < H) scorch(e.x, e.y + (GROUNDED.has(e.type) ? 0 : 40), e.r * (GROUNDED.has(e.type) ? 1.3 : .8)); // wreck hits the deck
   if (e.r >= 30) for (let i = 0; i < (e.boss ? 6 : 2); i++)
@@ -2023,7 +1976,7 @@ function hurtPlayer(d) {
   }
 }
 
-function useAbility() { if (typeof shipAbility === 'function') shipAbility(); }
+function useAbility() { if (LV && LV.speed) return srBoost(); if (typeof shipAbility === 'function') shipAbility(); }
 // ---- ship abilities: one per airframe on a cooldown. X / LB on a pad, E, Q or Shift on keys, the ring button on touch.
 const ABIL = {
   ember:     { name: 'AFTERBURN VOLLEY', cd: 16, c: '#29b6f6', desc: 'Four seconds of overdriven guns.' },
@@ -2046,6 +1999,7 @@ function shipAbility() {
   switch (id) {
     case 'ember': P.pw.over = Math.max(P.pw.over, 4); SND.charge(); break;
     case 'kestrel': {
+      if (hook('dash')) break;
       const dir = Math.abs(P.vx) > 40 ? Math.sign(P.vx) : (P.x < (XL + XR) / 2 ? 1 : -1);
       const nx = clamp(P.x + dir * 170, XL + 24, XR - 24), dx = nx - P.x;
       for (let i = 0; i < 5; i++) parts.push({ ghost: true, x: P.x + dx * i / 5, y: P.y, vx: 0, vy: 0, t: .2 + i * .05, max: .45 });
@@ -2058,14 +2012,14 @@ function shipAbility() {
     case 'bulwark': P.dome = 4; SND.shield(); break;
     case 'tempest': {
       SND.missile();
-      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i - 4.5) * .22; addPB(P.x, P.y - 10, Math.cos(a) * 260, Math.sin(a) * 260, Math.max(ST.mdmg, ST.dmg * 3), 6, 'm'); }
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i - 4.5) * .22; gun(0, -10, Math.cos(a) * 260, Math.sin(a) * 260, Math.max(ST.mdmg, ST.dmg * 3), 6, 'm'); }
       break;
     }
     case 'aegis':
       eb.forEach(b => sparks(b.x, b.y, '#bcd0ff', 1)); eb = []; P.bar = !!ST.barrier || P.bar; P.inv = Math.max(P.inv, .5);
       parts.push({ ring: true, x: P.x, y: P.y, r: 20, t: .7, c: '#9fb8ff' }); SND.barrier(); flash = .25; break;
     case 'stormcrow': {
-      const tg = enemies.filter(o => !o.dead && !o.neutral && !o.nohit && o.y > 0 && o.y < H).sort((a, b) => dist2(a, P) - dist2(b, P)).slice(0, 8);
+      const tg = enemies.filter(o => !o.dead && !o.neutral && !o.nohit && o.y > YT && o.y < YB).sort((a, b) => dist2(a, P) - dist2(b, P)).slice(0, 8);
       let from = P; SND.zap();
       for (const o of tg) { parts.push({ zap: true, x: from.x, y: from.y, x2: o.x, y2: o.y, t: .3, max: .3 }); hurtEnemy(o, o.boss ? ST.dmg * 12 : ST.dmg * 9, true); from = o; }
       break;
@@ -2074,11 +2028,12 @@ function shipAbility() {
     case 'sovereign': {
       SND.emp(); shake = 8; flash = .35;
       const d = 90 * (1 + LV.L * .3);
-      for (const e of enemies) if (!e.neutral && !e.dead && e.y > -20) { hurtEnemy(e, e.boss ? Math.min(d, e.maxHp * .03) : d, true); boom(e.x + rand(-10, 10), e.y + rand(-10, 10), 18); }
+      for (const e of enemies) if (!e.neutral && !e.dead && e.y > YT - 20) { hurtEnemy(e, e.boss ? Math.min(d, e.maxHp * .03) : d, true); boom(e.x + rand(-10, 10), e.y + rand(-10, 10), 18); }
       eb = eb.filter(b => dist2(b, P) > 200 * 200);
       break;
     }
   }
+  hook('ability', id);
 }
 // small keycap label beside a HUD button (hidden on touch, where you tap the button itself)
 function keyBadge(x, y, label) {
@@ -2091,11 +2046,13 @@ function keyBadge(x, y, label) {
 }
 function useBomb() {
   if (state !== 'play' || paused || run.bombs <= 0 || P.dead || run.endT > 0) return;
-  run.bombs--; run.usedBomb = true; flash = .7; shake = 10; SND.emp(); buzz(90, .9); chatter('emp', .5);
+  run.bombs--; run.usedBomb = true;
+  if (hook('emp')) return;
+  flash = .7; shake = 10; SND.emp(); buzz(90, .9); chatter('emp', .5);
   eb.forEach(b => sparks(b.x, b.y, '#9ff', 1));
   eb = [];
   const d = 160 * (1 + LV.L * .3);
-  for (const e of enemies) if (!e.neutral && !e.dead && e.y > -20) hurtEnemy(e, e.boss ? Math.min(d, e.maxHp * .05) : d, true);
+  for (const e of enemies) if (!e.neutral && !e.dead && e.y > YT - 20) hurtEnemy(e, e.boss ? Math.min(d, e.maxHp * .05) : d, true);
   parts.push({ ring: true, x: P.x, y: P.y, r: 10, t: .6, c: '#7ff' });
 }
 
@@ -2143,8 +2100,10 @@ function sparks(x, y, c, n) {
 
 /* ------------------------------ UPDATE ------------------------------ */
 function update(dt) {
+  if (LV.speed) return srUpdate(dt); // side-scrolling Speed Run: speedrun.js
   if (cine) { cine.t += dt; if (cine.t > CINE_LEN) cine = null; dt *= cineScale(); }
   gameT += dt; levelT += dt;
+  hook('pre', dt);
   updBg(dt); updStrikes(dt); updStructs();
   if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
   if (shake > 0) shake = Math.max(0, shake - 40 * dt);
@@ -2153,13 +2112,14 @@ function update(dt) {
   while (LV.tl.length && LV.tl[0].t <= levelT) spawn(LV.tl.shift());
   updRadio(dt);
 
-  if (!LV.rush && !boss && LV.tl.length === 0 && levelT > LV.len + 2) {
+  const held = hook('hold');
+  if (!LV.rush && !boss && !held && LV.tl.length === 0 && levelT > LV.len + 2) {
     const alive = enemies.some(e => !e.neutral && !e.dead);
     if (!alive || levelT > LV.len + 9) spawnBoss();
   }
   // Safety net: a level that has been cleared must always end. If the boss died but its death never
   // started the outro, or the boss entity vanished, finish the mission rather than hang on an empty sky.
-  if (!run.done && !run.endT && !LV.rush) {
+  if (!run.done && !run.endT && !LV.rush && !held) {
     if (boss && !boss.dead && enemies.indexOf(boss) < 0) boss = null;
     const noBoss = !boss || boss.dead;
     if (noBoss && LV.tl.length === 0 && levelT > LV.len + 12 && !enemies.some(e => !e.neutral && !e.dead)) {
@@ -2168,28 +2128,29 @@ function update(dt) {
   }
   if (LV.rush && LV.tl.length === 0 && levelT > LV.len + 4 && !run.endT) run.endT = 2;
 
+  hook('update', dt);
   // ---- player
   if (!P.dead) {
     let kx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
     let ky = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
-    const ox = P.x;
-    if (kx || ky) { const m = Math.hypot(kx, ky); P.x += kx / m * 400 * ST.speed * dt; P.y += ky / m * 400 * ST.speed * dt; P.tx = null; }
+    const ox = P.x, own = hook('move', dt); // the mission type may fly the ship itself
+    if (own) kx = ky = 0;
+    else if (kx || ky) { const m = Math.hypot(kx, ky); P.x += kx / m * 400 * ST.speed * dt; P.y += ky / m * 400 * ST.speed * dt; P.tx = null; }
     else if (pad.x || pad.y) { P.x += pad.x * 430 * ST.speed * dt; P.y += pad.y * 430 * ST.speed * dt; P.tx = null; kx = pad.x; ky = pad.y; }
     else if (P.tx != null) {
       const dx = P.tx - P.x, dy = P.ty - P.y, d = Math.hypot(dx, dy), mx = 1000 * ST.speed * dt;
       if (d > mx) { P.x += dx / d * mx; P.y += dy / d * mx; } else { P.x = P.tx; P.y = P.ty; }
     }
-    P.x = clamp(P.x, XL + 20, XR - 20); P.y = clamp(P.y, 60, H - 40);
-    P.vx = (P.x - ox) / Math.max(dt, 1e-3);
+    if (!own) { P.x = clamp(P.x, XL + 20, XR - 20); P.y = clamp(P.y, 60, H - 40); P.vx = (P.x - ox) / Math.max(dt, 1e-3); }
     P.vy = (P.vy || 0) * .7 + ((P.y - (P.ly ?? P.y)) / Math.max(dt, 1e-3)) * .3; P.ly = P.y;
-    if (Math.abs(P.vx) > 520 && Math.random() < .7) for (const sx of [-1, 1]) // wingtip vapour on hard turns
+    if (!own && Math.abs(P.vx) > 520 && Math.random() < .7) for (const sx of [-1, 1]) // wingtip vapour on hard turns
       parts.push({ x: P.x + sx * 30, y: P.y + 10, vx: 0, vy: 60, t: .28, max: .28, c: 'rgba(235,245,255,.55)', sz: 1.6 });
-    P.moving = !!(kx || ky || P.tx != null);
+    P.moving = !own && !!(kx || ky || P.tx != null);
     if (P.moving && (BIOMES[curSector] === 'isles' || BIOMES[curSector] === 'seas')) { // wake on open water
       if ((P.wakeT -= dt) <= 0) { P.wakeT = .06; parts.push({ kind: 'wake', x: P.x + rand(-7, 7), y: P.y + 20, vx: rand(-6, 6), vy: 30, t: .85, max: .85, sz: rand(5, 9), grow: 30, drag: .99 }); }
     }
     // camera eases toward the ship: at the world edge it has panned the full PAN
-    camX += (clamp((P.x - W / 2) / (W / 2 + PAN - 20), -1, 1) * PAN - camX) * Math.min(1, dt * 5);
+    if (!own) camX += (clamp((P.x - W / 2) / (W / 2 + PAN - 20), -1, 1) * PAN - camX) * Math.min(1, dt * 5);
     P.inv -= dt;
     if (P.abT > 0) { P.abT -= dt; if (P.abT <= 0) { texts.push({ x: P.x, y: P.y - 40, s: abilOf().name + ' READY', c: abilOf().c, t: .8, sz: 12 }); } }
     if (P.cloak > 0) P.cloak -= dt;
@@ -2199,14 +2160,14 @@ function update(dt) {
     P.shDelay -= dt;
     if (ST.shield && P.shDelay <= 0 && P.shield < ST.shield) P.shield = Math.min(ST.shield, P.shield + ST.shield * .25 * dt);
     if (ST.barrier && !P.bar) { P.barT -= dt; if (P.barT <= 0) { P.bar = true; texts.push({ x: P.x, y: P.y - 44, s: 'BARRIER RESTORED', c: '#ffe08a', t: .9, sz: 13 }); } }
-    fireWeapons(dt);
+    if (!hook('fire', dt)) fireWeapons(dt);
   }
 
   // ---- player bullets
   for (const b of pb) {
     if (b.kind === 'm') {
       let best = null, bd = 1e12;
-      for (const e of enemies) if (!e.neutral && !e.dead && e.y > -30) { const d = dist2(b, e); if (d < bd) { bd = d; best = e; } }
+      for (const e of enemies) if (!e.neutral && !e.dead && e.y > YT - 30) { const d = dist2(b, e); if (d < bd) { bd = d; best = e; } }
       const sp = Math.min(650, Math.hypot(b.vx, b.vy) + 900 * dt);
       let a = Math.atan2(b.vy, b.vx);
       if (best) { const ta = Math.atan2(best.y - b.y, best.x - b.x); let da = ((ta - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; a += clamp(da, -6 * dt, 6 * dt); }
@@ -2216,9 +2177,9 @@ function update(dt) {
     }
     b.x += b.vx * dt; b.y += b.vy * dt;
     if (b.life != null && (b.life -= dt) <= 0) { b.dead = true; continue; }
-    if (b.y < -30 || b.y > H + 30 || b.x < XL - 30 || b.x > XR + 30) { b.dead = true; continue; }
+    if (b.y < YT - 30 || b.y > YB + 30 || b.x < XL - 30 || b.x > XR + 30) { b.dead = true; continue; }
     for (const e of enemies) {
-      if (e.dead || e.nohit || e.y < -e.r || e === b.lastHit) continue;
+      if (e.dead || e.nohit || e.y < YT - e.r || e === b.lastHit) continue;
       if ((b.x - e.x) ** 2 + (b.y - e.y) ** 2 < (e.r + b.r) ** 2) {
         hurtEnemy(e, b.dmg); impact(b.x, b.y, '#cfeeff');
         if (b.kind === 'b' && ST.tesla && Math.random() < ST.tesla) zap(e);
@@ -2233,7 +2194,8 @@ function update(dt) {
 
   // ---- laser
   if (P.lasOn > 0 && !P.dead) {
-    for (const e of enemies) if (!e.dead && !e.nohit && e.y < P.y && e.y > -e.r && Math.abs(e.x - P.x) < e.r + 14) hurtEnemy(e, ST.ldps * dt, true);
+    const lc = Math.cos(P.rot), ln = Math.sin(P.rot);
+    for (const e of enemies) if (!e.dead && !e.nohit && e.y > YT - e.r && (e.x - P.x) * ln - (e.y - P.y) * lc > 0 && Math.abs((e.x - P.x) * lc + (e.y - P.y) * ln) < e.r + 14) hurtEnemy(e, ST.ldps * dt, true);
     for (const o of solids) if (o.beh === 'dest' && !o.dead && o.ry < P.y && Math.abs(o.rx - P.x) < o.hw + 14) hurtStruct(o, ST.ldps * dt);
   }
 
@@ -2250,7 +2212,7 @@ function update(dt) {
       if (b.split <= 0) { b.dead = true; shotTag = b.boss ? 'boss' : null; for (let i = 0; i < 8; i++) eShoot(b.x, b.y, i / 8 * Math.PI * 2 + b.x * .01, 120); shotTag = null; continue; }
     }
     b.x += b.vx * dt; b.y += b.vy * dt;
-    if (!(b.y <= H + 20 && b.y >= -40 && b.x >= XL - 20 && b.x <= XR + 20)) b.dead = true; // negated so NaN drops out too
+    if (!(b.y <= YB + 20 && b.y >= YT - 40 && b.x >= XL - 20 && b.x <= XR + 20)) b.dead = true; // negated so NaN drops out too
     else {
       if (solids.length) { const o = solidAt(b.x, b.y, b.r * .5); if (o && o.beh === 'tall') { b.dead = true; sparks(b.x, b.y, '#ff9a7a', 2); continue; } }
       if (!P.dead && (b.x - P.x) ** 2 + (b.y - P.y) ** 2 < (P.r + b.r - 1) ** 2) { b.dead = true; hurtPlayer(10 * (1 + LV.L * .04)); }
@@ -2268,7 +2230,7 @@ function update(dt) {
       const sp = 380 + (magR - Math.min(d, magR)) * 3;
       p.vx += (P.x - p.x) / d * sp * dt * 6; p.vy += (P.y - p.y) / d * sp * dt * 6;
       const m = Math.hypot(p.vx, p.vy), cap = run.endT > 0 ? 900 : 620; if (m > cap) { p.vx *= cap / m; p.vy *= cap / m; }
-    } else {
+    } else if (!hook('pickup', p, dt)) {
       p.vx *= Math.pow(.15, dt); p.vy += ((p.kind === 'part' || p.kind === 'intel' || p.kind === 'pw' ? 45 : SCROLL + 30) - p.vy) * Math.min(1, dt * 2.2);
     }
     p.x += p.vx * dt; p.y += p.vy * dt;
@@ -2281,7 +2243,7 @@ function update(dt) {
       else if (p.kind === 'intel') collectIntel(p);
       else if (p.kind === 'pw') gainPower(p.pw);
       else { SND.heal(); P.hp = Math.min(ST.maxHp, P.hp + 25); texts.push({ x: P.x, y: P.y - 30, s: '+25 HULL', c: '#4cdf8a', t: .8, sz: 15 }); }
-    } else if (p.y > H + 30) p.dead = true;
+    } else if (p.y > YB + 30) p.dead = true;
   }
   pickups = pickups.filter(p => !p.dead);
 
@@ -2303,11 +2265,8 @@ function update(dt) {
 
   if (run.comboT > 0) { run.comboT -= dt; if (run.comboT <= 0) run.combo = 0; }
 
-  if (allies.length || SCROLL !== 70) updAllies(dt);
-  if (run.endT > 0) { run.endT -= dt; if (run.endT <= 0 && !run.done) {
-    if (LV.mode === 'evac' && run.rescued < Math.ceil(LV.survivors / 2)) { run.objFail = `Only ${run.rescued} of ${LV.survivors} survivors got out.`; finishLevel(false); }
-    else finishLevel(true);
-  } }
+  if (!hook('allies', dt) && (allies.length || SCROLL !== 70)) updAllies(dt);
+  if (run.endT > 0) { run.endT -= dt; if (run.endT <= 0 && !run.done) finishLevel(true); }
   if (run.failT > 0) { run.failT -= dt; if (run.failT <= 0 && !run.done) finishLevel(false); }
 }
 
@@ -2340,23 +2299,22 @@ function fireWeapons(dt) {
     P.fireT = ST.fireInt * (P.pw.over > 0 ? .55 : 1);
     const n = ST.streams;
     for (let i = 0; i < n; i++) {
-      const o = (i - (n - 1) / 2), bx = P.x + o * 11;
-      addPB(bx, P.y - 24, o * 40, -950, ST.dmg, 5, 'b');
-      parts.push({ kind: 'flash', x: bx, y: P.y - 33, t: .07, max: .07, sz: 24, mz: true });
+      const o = (i - (n - 1) / 2), bx = o * 11;
+      gun(bx, -24, o * 40, -950, ST.dmg, 5, 'b');
+      muzzle(bx, -33, .07, 24);
     }
-    if (P.pw.spread > 0) for (const a of [-.34, -.17, .17, .34]) addPB(P.x, P.y - 22, Math.sin(a) * 950, -Math.cos(a) * 950, ST.dmg * .7, 5, 'b');
+    if (P.pw.spread > 0) for (const a of [-.34, -.17, .17, .34]) gun(0, -22, Math.sin(a) * 950, -Math.cos(a) * 950, ST.dmg * .7, 5, 'b');
     if (Math.random() < .65) { const side = Math.random() < .5 ? 1 : -1; parts.push({ kind: 'debris', x: P.x + side * 9, y: P.y - 6, vx: side * rand(60, 120), vy: rand(-30, 30), t: .55, max: .55, sz: 3, c: '#e8c06a', rot: rand(0, 6), vr: rand(-22, 22), g: 900, drag: .995 }); }
     SND.shot();
     P.wingT ^= 1;
     if (ST.wings && P.wingT) {
-      addPB(P.x - 18, P.y - 4, -170, -860, ST.wdmg, 4, 'w'); addPB(P.x + 18, P.y - 4, 170, -860, ST.wdmg, 4, 'w');
-      parts.push({ kind: 'flash', x: P.x - 18, y: P.y - 8, t: .06, max: .06, sz: 15, mz: true });
-      parts.push({ kind: 'flash', x: P.x + 18, y: P.y - 8, t: .06, max: .06, sz: 15, mz: true });
+      gun(-18, -4, -170, -860, ST.wdmg, 4, 'w'); gun(18, -4, 170, -860, ST.wdmg, 4, 'w');
+      muzzle(-18, -8, .06, 15); muzzle(18, -8, .06, 15);
     }
   }
   if (ST.mis) {
     P.misT -= dt;
-    if (P.misT <= 0) { P.misT = ST.misInt; SND.missile(); addPB(P.x - 16, P.y, -180, -120, ST.mdmg, 6, 'm'); addPB(P.x + 16, P.y, 180, -120, ST.mdmg, 6, 'm'); }
+    if (P.misT <= 0) { P.misT = ST.misInt; SND.missile(); gun(-16, 0, -180, -120, ST.mdmg, 6, 'm'); gun(16, 0, 180, -120, ST.mdmg, 6, 'm'); }
   }
   if (ST.las) {
     if (P.lasOn > 0) P.lasOn -= dt;
@@ -2368,11 +2326,11 @@ function fireWeapons(dt) {
   }
   if (ST.drones) {
     P.droT -= dt;
-    if (P.droT <= 0) { P.droT = .32; for (const d of dronePos()) addPB(d.x, d.y - 8, 0, -850, ST.ddmg, 4, 'd'); }
+    if (P.droT <= 0) { P.droT = .32; for (const d of dronePos()) addPB(d.x, d.y - 8, Math.sin(P.rot) * 850, -Math.cos(P.rot) * 850, ST.ddmg, 4, 'd'); }
   }
 }
 function zap(src) { // Tesla Coil: arc to the 3 nearest drones within reach
-  const near = enemies.filter(o => o !== src && !o.dead && !o.neutral && !o.nohit && o.y > 0 && dist2(o, src) < 170 * 170)
+  const near = enemies.filter(o => o !== src && !o.dead && !o.neutral && !o.nohit && o.y > YT && dist2(o, src) < 170 * 170)
     .sort((a, b) => dist2(a, src) - dist2(b, src)).slice(0, 3);
   let from = src; if (near.length) SND.zap();
   for (const o of near) { parts.push({ zap: true, x: from.x, y: from.y, x2: o.x, y2: o.y, t: .16, max: .16 }); hurtEnemy(o, ST.tdmg, true); from = o; }
@@ -2395,7 +2353,8 @@ function updEnemy(e, dt) {
   }
   if (e.boss) return updBoss(e, dt);
   if (e.type === 'bpart') return updPart(e, dt);
-  switch (e.mv) {
+  if (hook('enemy', e, dt)) { if (e.dead) return; }
+  else switch (e.mv) {
     case 'down': e.y += 160 * dt; e.x += Math.sin(e.t * 3 + e.x0) * 20 * dt; break;
     case 'sine': e.y += 140 * dt; e.x = e.x0 + Math.sin(e.t * 2) * e.amp; break;
     case 'hover':
@@ -2462,7 +2421,7 @@ function updEnemy(e, dt) {
     }
   }
   // firing
-  if (e.fireRate && e.y > 20 && e.y < H * .72 && !P.dead && run.endT <= 0) {
+  if (e.fireRate && (e.inRange ?? (e.y > 20 && e.y < H * .72)) && !P.dead && run.endT <= 0) {
     e.fire -= dt;
     if (e.fire <= 0) {
       e.fire = e.fireRate * (.8 + Math.random() * .4);
@@ -2470,7 +2429,7 @@ function updEnemy(e, dt) {
       switch (e.type) {
         case 'fighter': case 'turret': eShoot(e.x, e.y + 10, a, 200); break;
         case 'gunship': for (let i = -1; i <= 1; i++) eShoot(e.x, e.y + 20, a + i * .22, 180); break;
-        case 'bomber': eShoot(e.x, e.y + 12, Math.PI / 2, 160); break;
+        case 'bomber': eShoot(e.x, e.y + 12, Math.PI / 2 + (e.rot || 0), 160); break;
         case 'carrier': for (let i = 0; i < 10; i++) eShoot(e.x, e.y, i / 10 * Math.PI * 2 + e.t, 150); break;
         case 'sniper': e.aiming = .9; e.lockA = a; e.burstSp = 330; SND.aim(); break;
         case 'tank': e.lockA = a; e.burst = 2; e.burstT = 0; e.burstSp = 190; break;
@@ -2482,12 +2441,6 @@ function updEnemy(e, dt) {
     }
   }
   // rescue
-  if (e.evac && !e.dead) { // evac beacons stop and wait, but not forever
-    if (e.y >= e.ty) { e.y -= SCROLL * dt; e.life -= dt; }
-    if (e.life <= 0) { e.dead = true; run.lost++; texts.push({ x: e.x, y: e.y - 24, s: 'SURVIVOR LOST', c: '#ff5a4f', t: 1.3, sz: 14 }); chatter('lost', .8);
-      if (LV.survivors - run.lost < Math.ceil(LV.survivors / 2)) failObjective('Too many survivors were left behind.');
-      return; }
-  }
   if (e.type === 'survivor' && !P.dead) {
     const near = Math.hypot(P.x - e.x, P.y - e.y) < 46;
     if (near) {
@@ -2505,7 +2458,7 @@ function updEnemy(e, dt) {
   if (!e.ground && !e.neutral && !P.dead && (e.x - P.x) ** 2 + (e.y - P.y) ** 2 < (e.r * .75 + P.r) ** 2) {
     hurtPlayer(18); hurtEnemy(e, 60, true);
   }
-  if (e.y > H + 70 || e.x < XL - 130 || e.x > XR + 130) e.dead = true;
+  if ((e.y > YB + 70 || e.x < XL - 130 || e.x > XR + 130) && hook('gone', e) !== false) e.dead = true;
 }
 
 function updBoss(e, dt) {
@@ -2717,6 +2670,11 @@ function drawPlayerShip(x, y, tilt, scale = 1, id = save.ship) {
   }
   ctx.restore();
 }
+// the jet in flight, nose turned to P.rot
+function drawJet() {
+  ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.translate(-P.x, -P.y);
+  drawPlayerShip(P.x, P.y, clamp(P.vx / 900, -1, 1)); ctx.restore();
+}
 const iconCache = {};
 function shipIcon(id) {
   if (iconCache[id]) return iconCache[id];
@@ -2734,22 +2692,24 @@ function bodyGrad(r, c) {
 }
 function hex(r) { ctx.beginPath(); for (let i = 0; i < 6; i++) ctx.lineTo(Math.cos(i * Math.PI / 3) * r, Math.sin(i * Math.PI / 3) * r); ctx.closePath(); }
 
-const GROUNDED = new Set(['turret', 'tank', 'hive', 'ground', 'cache', 'salvage', 'carrier']);
+const GROUNDED = new Set(['turret', 'tank', 'block', 'landmine', 'hive', 'ground', 'cache', 'salvage', 'carrier']);
 const BANKS = new Set(['scout', 'fighter', 'gunship', 'diver', 'bomber', 'sniper', 'splitter', 'mini', 'heli', 'lifter']);
 const JETS = { scout: [[0, -.38, 10]], diver: [[0, -.4, 10]], fighter: [[-.16, -.4, 10], [.16, -.4, 10]], gunship: [[-.2, -.42, 13], [.2, -.42, 13]], bomber: [[-.22, -.42, 14], [.22, -.42, 14]], sniper: [[0, -.4, 9]] };
+const turnTo = e => { if (e.rot && BANKS.has(e.type)) ctx.rotate(e.rot); }; // ground units and carriers stay square
 function drawEnemy(e) {
   if (e.type === 'bpart') return; // drawn by its boss, on top of the hull
+  if (hook('draw', e)) return;
   rasterFlash = e.flash > 0 ? e.flash : 0;
   const bank = BANKS.has(e.type) && !SHADOW ? clamp((e.bvx || 0) / 700, -.7, .7) : 0;
   const r = RASTER[e.type === 'mini' ? 'splitter' : e.type];
   if (r && !SHADOW && JETS[e.type]) { // engine flames behind rendered jets (they fly nose-down, so engines face up)
-    ctx.save(); ctx.translate(e.x, e.y); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .5;
+    ctx.save(); ctx.translate(e.x, e.y); turnTo(e); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .5;
     for (const [jx, jy, sz] of JETS[e.type]) { const f = sz * (1.6 + Math.random() * .7); ctx.drawImage(SPR.fire, jx * r.h - sz * .5, jy * r.h - f, sz, f); }
     ctx.restore();
   }
   rasterBank = bank;
   try { drawEnemy0(e); } finally { rasterFlash = 0; rasterBank = 0; }
-  if (e.evac && !SHADOW && e.life < e.life0) { // flare burning down: how long they can wait
+  if (e.flare && !SHADOW && e.life < e.life0) { // flare burning down: how long they can wait
     const k = clamp(e.life / e.life0, 0, 1), c = k > .5 ? '#4cdf8a' : k > .25 ? '#ffcc33' : '#ff5a4f';
     ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(e.x, e.y, 30, 0, 7); ctx.stroke();
     ctx.strokeStyle = c; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(e.x, e.y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * k); ctx.stroke();
@@ -2758,7 +2718,7 @@ function drawEnemy(e) {
   if (r && !SHADOW && (e.type === 'heli' || e.type === 'lifter')) { // rotor blur over the rendered body
     const ra = gameT * 30 + e.x0, R = e.type === 'lifter' ? r.h * .42 : r.h * .48;
     const hubs = e.type === 'lifter' ? [[0, -r.h * .3], [0, r.h * .3]] : [[0, -r.h * .02]];
-    ctx.save(); ctx.translate(e.x, e.y);
+    ctx.save(); ctx.translate(e.x, e.y); turnTo(e);
     for (const [hx, hy] of hubs) {
       ctx.fillStyle = 'rgba(20,24,30,.12)'; ctx.beginPath(); ctx.arc(hx, hy, R, 0, 7); ctx.fill();
       ctx.strokeStyle = 'rgba(30,34,40,.38)'; ctx.lineWidth = 2.5; ctx.beginPath();
@@ -2770,8 +2730,8 @@ function drawEnemy(e) {
 }
 function drawEnemy0(e) {
   const S = SECTORS[LV ? LV.s : 0], col = e.flash > 0 ? '#fff' : bodyGrad(e.r, S.enemy);
-  ctx.save(); ctx.translate(e.x, e.y);
-  if (e.ground && BIOMES[curSector] === 'seas' && e.type !== 'survivor') { // floating platform
+  ctx.save(); ctx.translate(e.x, e.y); turnTo(e);
+  if (e.ground && !e.road && BIOMES[curSector] === 'seas' && e.type !== 'survivor') { // floating platform
     const bob = Math.sin(bgT * 1.4 + e.x0) * 2;
     ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.ellipse(0, 6 + bob, 32, 26, 0, 0, 7); ctx.fill();
     ctx.fillStyle = '#2a323c'; rr(-26, -22 + bob, 52, 48, 8); ctx.fill();
@@ -3245,6 +3205,7 @@ function render() {
   ctx.setTransform(K, 0, 0, K, 0, 0); viewX = 0;
   if (state !== 'play' && state !== 'pause') {
     // ambient menu background
+    if (bgX) { bgX = 0; SCROLL = 70; seedBg(); } // back from a free-camera map
     updBg(1 / 60);
     drawBg(); drawClouds(); drawGrade();
     const mx = W / 2 + Math.sin(performance.now() / 900) * 30, my = H - 180 + Math.sin(performance.now() / 600) * 8;
@@ -3253,21 +3214,27 @@ function render() {
     drawWeather();
     return;
   }
+  if (LV.speed) return srRender();
   ctx.save();
   if (shake > 0) { const s = shake * .5; ctx.translate(Math.sin(gameT * 61) * s, Math.cos(gameT * 47) * s * .7); }
   viewX = camX; ctx.translate(-camX, 0);
   drawBg();
-  for (const e of enemies) if (e.ground) drawEnemy(e);
-  if (allies.length) drawAllies();
-  if (isStorm()) drawStormHaze();
+  zoomed(() => {
+    hook('under');
+    for (const e of enemies) if (e.ground) drawEnemy(e);
+    hook('drawAllies');
+  });
+  if (isStorm()) { drawStormHaze(); hook('haze'); }
   drawTowers();
   drawClouds(); drawGrade();
-  shadowPass(() => {
+  shadowPass(() => zoomed(() => {
     for (const e of enemies) if (!e.ground) e.boss ? drawBoss(e) : drawEnemy(e);
-    if (!P.dead) drawPlayerShip(P.x, P.y, clamp(P.vx / 900, -1, 1));
-  }, 18, 30, .3);
+    if (!P.dead) drawJet();
+  }), 18, 30, .3);
+  ctx.save(); zoomIn();
   // pickups
   for (const p of pickups) {
+    if (p.hide) continue;
     if (p.kind === 'star') {
       const r = p.v >= 10 ? 11 : p.v >= 5 ? 9 : 6;
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .5;
@@ -3306,7 +3273,7 @@ function render() {
     }
   }
   for (const e of enemies) if (!e.ground) e.boss ? drawBoss(e) : drawEnemy(e);
-  if (isStorm()) drawBanks(); // cloud banks hide the drones beneath them (their fire stays visible)
+  if (isStorm() && view.z === 1) drawBanks(); // cloud banks hide the drones beneath them (their fire stays visible)
   drawStrikes();
   for (const e of enemies) {
     if (e.aiming > 0) {
@@ -3330,8 +3297,10 @@ function render() {
     const w = 10 + Math.sin(gameT * 50) * 3;
     const g = ctx.createLinearGradient(P.x - w * 2, 0, P.x + w * 2, 0);
     g.addColorStop(0, 'rgba(180,140,255,0)'); g.addColorStop(.5, 'rgba(230,210,255,.95)'); g.addColorStop(1, 'rgba(180,140,255,0)');
-    ctx.fillStyle = g; ctx.fillRect(P.x - w * 2, 0, w * 4, P.y - 26);
-    ctx.fillStyle = '#fff'; ctx.fillRect(P.x - 2, 0, 4, P.y - 26);
+    const top = P.rot ? P.y - 1200 : YT;
+    ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.translate(-P.x, -P.y);
+    ctx.fillStyle = g; ctx.fillRect(P.x - w * 2, top, w * 4, P.y - 26 - top);
+    ctx.fillStyle = '#fff'; ctx.fillRect(P.x - 2, top, 4, P.y - 26 - top); ctx.restore();
   }
   // player bullets
   ctx.globalCompositeOperation = 'lighter';
@@ -3349,9 +3318,11 @@ function render() {
     }
     else { // tracer: soft aura, hot core, white tip
       const c = b.kind === 'w' ? '150,240,255' : b.kind === 'd' ? '190,150,255' : '190,245,255';
+      if (b.rot) { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot); ctx.translate(-b.x, -b.y); }
       ctx.globalAlpha = .38; ctx.fillStyle = `rgb(${c})`; ctx.fillRect(b.x - 3.5, b.y - 8, 7, 16);
       ctx.globalAlpha = 1; ctx.fillStyle = `rgb(${c})`; ctx.fillRect(b.x - 1.3, b.y - 7, 2.6, 14);
       ctx.fillStyle = '#fff'; ctx.fillRect(b.x - .6, b.y - 7.5, 1.2, 9);
+      if (b.rot) ctx.restore();
     }
   }
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -3373,16 +3344,16 @@ function render() {
     ctx.globalCompositeOperation = 'source-over';
     ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(gameT * .8); ctx.strokeStyle = `rgba(255,214,140,${.55 * a})`; ctx.lineWidth = 1.5; hex(96); ctx.stroke(); ctx.restore();
   }
-  if (!P.dead && P.cloak > 0) { ctx.globalAlpha = .3 + .1 * Math.sin(gameT * 20); drawPlayerShip(P.x, P.y, clamp(P.vx / 900, -1, 1)); ctx.globalAlpha = 1; }
+  if (!P.dead && P.cloak > 0) { ctx.globalAlpha = .3 + .1 * Math.sin(gameT * 20); drawJet(); ctx.globalAlpha = 1; }
   else if (!P.dead && (P.inv <= 0 || Math.floor(gameT * 20) % 2 === 0)) {
-    drawPlayerShip(P.x, P.y, clamp(P.vx / 900, -1, 1));
+    drawJet();
     if (P.bar) { ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(gameT); ctx.strokeStyle = 'rgba(255,224,138,.8)'; ctx.lineWidth = 2; hex(42); ctx.stroke(); ctx.restore(); }
     if (P.shield > 0) { ctx.strokeStyle = `rgba(63,216,255,${.25 + .35 * P.shield / ST.shield})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(P.x, P.y, 36, 0, 7); ctx.stroke(); }
     // hitbox dot
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(P.x, P.y, Math.max(2, P.r * .43), 0, 7); ctx.fill();
     for (const d of dronePos()) { ctx.fillStyle = '#b48cff'; ctx.beginPath(); ctx.arc(d.x, d.y, 7, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(d.x, d.y, 2.5, 0, 7); ctx.fill(); }
   }
-  if (LV.mode === 'night') drawNight();
+  hook('dark');
   // enemy bullets
   for (const b of eb) {
     const sp = Math.hypot(b.vx, b.vy) || 1, tx = b.vx / sp, ty = b.vy / sp;
@@ -3415,7 +3386,8 @@ function render() {
       ctx.drawImage(SPR.fire, p.x - p.sz / 2, p.y - p.sz / 2, p.sz, p.sz);
       if (p.mz) { // muzzle flash: a hot streak across the barrel mouth
         ctx.fillStyle = 'rgba(255,255,235,.9)';
-        ctx.fillRect(p.x - 1.2, p.y - p.sz * .55, 2.4, p.sz * 1.1);
+        ctx.save(); ctx.translate(p.x, p.y); if (p.rot) ctx.rotate(p.rot);
+        ctx.fillRect(-1.2, -p.sz * .55, 2.4, p.sz * 1.1); ctx.restore();
       }
       return;
     }
@@ -3459,9 +3431,11 @@ function render() {
   for (const p of parts) if (p.kind === 'flash' || p.kind === 'fire') drawPart(p);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
+  ctx.restore();
   drawWeather();
   if (storm.bolt) drawBolt(storm.bolt.pts, 2.5);
   // floating text
+  zoomIn();
   ctx.textAlign = 'center';
   for (const t of texts) { ctx.globalAlpha = Math.min(1, t.t * 2); ctx.fillStyle = t.c; ctx.font = `700 ${t.sz || 14}px Orbitron, sans-serif`; ctx.fillText(t.s, t.x, t.y); }
   ctx.globalAlpha = 1;
@@ -3470,6 +3444,7 @@ function render() {
   if (flash > 0) { ctx.fillStyle = `rgba(200,240,255,${Math.min(.6, flash)})`; ctx.fillRect(0, 0, W, H); }
   drawBloom();
   drawHUD();
+  hook('over');
   if (cine) drawCine();
   if (banner) {
     const a = Math.min(1, banner.t, 3 - banner.t + .2);
@@ -3489,8 +3464,10 @@ const MEDALS = [
   { ic: '⚡', n: 'No EMP used', tier: 1 },      // added at Mk II
   { ic: '⛓️', n: '30-kill chain', tier: 2 },    // added at Mk III
 ];
+const medalsOf = L => PLAY[MODE_OF[L]]?.medals || MEDALS;
 let lastLevel = null;
 function finishLevel(success) {
+  if (LV.speed) return srFinish(success);
   run.done = true;
   SND.stopMusic(); SND.ambience(null); setTimeout(() => success ? SND.win() : SND.lose(), 350);
   const lines = [], L = LV.L, tier = LV.tier || 0, nM = tierMedalCount(tier);
@@ -3514,17 +3491,20 @@ function finishLevel(success) {
     const cb = Math.round((100 + 40 * L) * DIFFS[save.diff].stars * TM.stars);
     lines.push(['Mission bonus', cb]); total += cb;
     if (LV.mode === 'escort') { const n = allies.filter(o => !o.dead).length, v = Math.round(n * (60 + 20 * L) * TM.stars); lines.push([`Convoy delivered (${n}/3)`, v]); total += v; }
+    for (const [n, v] of hook('bonus') || []) { lines.push([n, v]); total += v; }
     const kp = run.total ? run.kills / run.total : 1;
     const all = [kp >= .7, kp >= 1, run.rescued >= LV.survivors, !run.damaged,
       run.baseDropped ? run.baseCollected / run.baseDropped >= .9 : true, !run.usedBomb, run.bestCombo >= 30];
+    hook('award', all);
     const mv = (150 + 60 * L) * (1 + tier);
-    for (let i = 0; i < nM; i++) if (all[i] && !tm[i]) { tm[i] = 1; newly[i] = 1; lines.push([`Medal: ${MEDALS[i].n}`, mv]); total += mv; }
+    for (let i = 0; i < nM; i++) if (all[i] && !tm[i]) { tm[i] = 1; newly[i] = 1; lines.push([`Medal: ${medalsOf(L)[i].n}`, mv]); total += mv; }
     if (newly.some(Boolean) && tm.every(Boolean)) {
       const pb = (300 + 100 * L) * (1 + tier); lines.push([`All ${nM} ${TIERS[tier].name} medals!`, pb]); total += pb;
       if (tier + 1 < TIERS.length) unlockedTier = tier + 1;
     }
     const firstClear = !r.done;
     r.done = true;
+    if (firstClear && LV.idx === 1) lines.push([`🏁 Sector ${LV.s + 1} Speed Run open on the mission board`, null]);
     rank = missionRank(); r.rk = r.rk || [];
     const prev = r.rk[tier]; if (!prev || RANKS.indexOf(rank.r) > RANKS.indexOf(prev)) { r.rk[tier] = rank.r; rank.best = !!prev; }
     if (rank.r === 'S') save.stats.sRanks = (save.stats.sRanks || 0) + 1;
@@ -3542,7 +3522,7 @@ function finishLevel(success) {
 
   $('resTitle').textContent = title;
   const tm = !LV.rush && save.lv[L] ? save.lv[L].t[tier] : [];
-  $('resMedals').innerHTML = LV.rush ? '' : MEDALS.slice(0, nM).map((m, i) =>
+  $('resMedals').innerHTML = LV.rush ? '' : medalsOf(L).slice(0, nM).map((m, i) =>
     `<div class="medal ${tm[i] ? 'on' : ''} ${newly[i] ? 'new' : ''}"><div class="m">${m.ic}</div>${m.n}</div>`).join('');
   $('resRank').innerHTML = rank ? `<div class="rk" style="--rc:${RANK_COL[rank.r]}">${rank.r}</div><div class="rkp">${rank.parts.map(p => `<span>${p[0]} <b>${p[1]}</b>/${p[2]}</span>`).join('')}${rank.best ? '<em>NEW BEST RANK</em>' : ''}</div>` : '';
   $('resRank').style.display = rank ? '' : 'none';
@@ -3671,7 +3651,7 @@ function buildMap() {
       const salv = TIERS.some((_, k) => { const pa = partAt(L, k); return pa && !hasPart(pa.ship, pa.idx); });
       html += `<div class="lvl ${ok ? '' : 'locked'} ${r?.done ? 'done' : ''} ${bossL ? 'boss' : ''}" data-l="${ok ? L : ''}">${salv ? '<i class="pd" title="Ship part to find">🔩</i>' : ''}${INTEL_AT.includes(L) && !save.intel[INTEL_AT.indexOf(L)] ? '<i class="pd pi" title="Legion data core to find">💾</i>' : ''}${bestRank(L) ? `<i class="rkb" style="--rc:${RANK_COL[bestRank(L)]}" title="Best rank">${bestRank(L)}</i>` : ''}<b>${s + 1}-${i + 1}</b><small class="mk">${bossL ? 'BOSS · ' : MODE_OF[L] ? `<em style="color:${MODES[MODE_OF[L]].c}">${MODES[MODE_OF[L]].name}</em> · ` : ''}${TIERS[top].name}</small><div class="tiers">${rows}</div></div>`;
     }
-    html += '</div>';
+    html += '</div>' + srMapButton(s);
     const rOk = !!save.lv[s * LEVELS_PER + LEVELS_PER - 1]?.done;
     html += `<button class="btn rush" data-r="${s}" ${rOk ? '' : 'disabled'}>✨ Star Rush ${save.bonus[s] ? '· cleared' : rOk ? '· first clear +' + fmt(500 * (s + 1)) + '★' : '· beat the boss to unlock'}</button></div>`;
   });
@@ -3682,7 +3662,8 @@ function buildMap() {
     // nothing beyond Mk I to choose yet: fly straight in
     if (topTier(L) === 0 && !tierCleared(L, 0)) startLevel(L); else openTierSheet(L);
   });
-  $('mapList').querySelectorAll('.rush').forEach(el => el.onclick = () => newRun(genRush(+el.dataset.r)));
+  $('mapList').querySelectorAll('[data-r]').forEach(el => el.onclick = () => newRun(genRush(+el.dataset.r)));
+  $('mapList').querySelectorAll('[data-sr]').forEach(el => el.onclick = () => startSpeed(+el.dataset.sr));
 }
 
 function salvLine(L, k) {
@@ -3698,8 +3679,8 @@ function openTierSheet(L) {
   if (th.hp > 1.4) html += `<p class="salv">⚠️ Legion threat ×${th.hp.toFixed(1)} at ${TIERS[topTier(L)].name}: drones up-armour against an over-built jet.</p>`;
   TIERS.forEach((T, k) => {
     const open = tierOpen(L, k), done = tierCleared(L, k);
-    const medals = MEDALS.slice(0, tierMedalCount(k)).map((m, j) => `<span class="${r.t[k][j] ? 'on' : ''} ${m.tier === k && k ? 'newm' : ''}" title="${m.n}">${m.ic}</span>`).join('');
-    const extra = k ? ` New medal: <b>${MEDALS[BASE_MEDALS + k - 1].n}</b>.` : '';
+    const medals = medalsOf(L).slice(0, tierMedalCount(k)).map((m, j) => `<span class="${r.t[k][j] ? 'on' : ''} ${m.tier === k && k ? 'newm' : ''}" title="${m.n}">${m.ic}</span>`).join('');
+    const extra = k ? ` New medal: <b>${medalsOf(L)[BASE_MEDALS + k - 1].n}</b>.` : '';
     html += `<div class="tier ${open ? 'open' : 'locked'} ${done ? 'cleared' : ''}">
       <div class="tier-head"><b>${T.name}${done ? ' ✓' : ''}</b>${open ? `<button class="btn" data-t="${k}">Fly</button>` : '<span class="mk">🔒 LOCKED</span>'}</div>
       <p>${T.desc}${extra}${open ? '' : ` Earn every ${TIERS[k - 1].name} medal to unlock.`}</p>
@@ -3779,13 +3760,18 @@ function buildHowto() {
   <h4>🎮 Controls</h4><p><b>Move:</b> arrow keys or WASD, drag on touch, or the left stick.<br><b>EMP</b> (clears every bullet, damages every drone): <b>Space</b> or <b>B</b>, the EMP button on touch, or <b>A</b> / RB on a controller.<br><b>Ship ability</b> (recharges on its own): <b>E</b>, <b>Q</b> or <b>Shift</b>, the ring button above the EMP on touch, or <b>X</b> / LB on a controller.<br><b>Pause:</b> Esc or P, or Start. Your guns fire automatically.</p>
   <h4>★ Shoot down Legion drones</h4><p>Every drone drops stars. Bigger drones drop more, and later sectors pay better.</p>
   <h4>⛓️ Kill chains</h4><p>Keep destroying drones quickly and your star multiplier climbs to ×3. A chain of 10 or more also pays a bonus at the end.</p>
+  <h4>🛡️ Defend missions</h4><p>You circle the survivor camp on a ring with your guns facing outward. Steer toward the side you want to cover and the jet swings round to it. Red arrows at the edge show where the next wave is coming from, green ones are survivors and gold ones are crates. Anything that gets past the ring hits the camp, so hold out until the airlift.</p>
   <h4>🛟 Rescue survivors</h4><p>Hover over the SOS rafts for about a second. Every survivor you rescue pays stars.</p>
+  <h4>🚚 Escort missions</h4><p>The convoy drives itself. Fly up the screen to scout ahead and clear roadblocks and mines, or drop to the bottom to fall back behind the trucks and stop raiders. The strip on the left shows the whole road.</p>
+  <h4>🌙 Night raids</h4><p>Your guns stay quiet until you fire: hold <b>F</b> or the mouse button, the FIRE button on touch, or <b>B</b> / RT on a controller. Fly up the screen to advance and hang back to wait. Keep out of the light cones, and if something spots you, shoot it before it radios in. Destroy the marked targets, and never raise the alarm for a big bonus.</p>
+  <h4>🚁 Evacuation missions</h4><p>An open map you can fly in any direction. Your guns point where you fly and swing onto drones ahead of you. Markers at the screen edge show each flare and the seconds it has left. Hover to winch a survivor aboard, then drop them at the lift. You have ${SEATS} seats, every passenger slows you down, and a fuller load pays more per head. Save at least half. On touch, drag from anywhere to steer. When everyone is out, hold over the lift to leave.</p>
   <h4>📦 Supply caches</h4><p>Shoot the gold crates on the ground. They burst with stars and often hull repairs.</p>
   <h4>🎖️ Five medals per mission</h4><p>Destroy 70%, destroy 100%, rescue everyone, take no hull damage (your shield doesn't count), and collect 90% of the stars. Each medal pays once, and all five pay a jackpot.</p>
   <h4>🛩️ Build new ships</h4><p>Missions marked 🔩 hide a blue salvage crate. Shoot it open and grab the part before it drifts away. Collect all 4 parts (Wings, Engine, Cockpit, Reactor) and Jarvis assembles a new ship for your Fleet. Each ship has its own strengths and trade-offs, and some parts only appear on Mk II or Mk III runs.</p>
   <h4>⚠️ The Legion adapts</h4><p>If your jet is far stronger than a mission expects, the drones up-armour to match, and they load heavier rounds against a very tough hull. Upgrades still win fights faster; they just can't trivialise them. Gold-ringed <b>elite</b> drones are tougher and fire faster, but pay double stars.</p>
   <h4>🔱 Mk II and Mk III tiers</h4><p>Earn every medal on a mission to unlock its next tier. It's the same mission with tougher drones, heavier fire, extra waves and bigger payouts. Each tier adds a new medal: Mk II asks for <b>no EMP used</b>, and Mk III also asks for a <b>30-kill chain</b>. That's 18 medals per mission.</p>
   <h4>✨ Star Rush stages</h4><p>Beat a sector boss to unlock its Star Rush: a bonus stage with no enemy fire and stars everywhere. Replay it as often as you like.</p>
+  <h4>🏁 Speed Runs</h4><p>Clear a sector's second mission to open its Speed Run: a side-scrolling race against the clock. Every ring makes you faster and adds time; a miss slows you down. Your guns and rockets never stop, and everything you wreck bursts into stars. Six rings charge a <b>boost</b> (the ship ability button) that smashes through anything. Three medals each: finish, 90% of the rings, and beat par time.</p>
   <h4>📅 Daily check-in</h4><p>Open the game every day for a growing bonus, up to 7 days.</p>
   <h4>🏅 Commendations</h4><p>${ACH.length} one-time achievements with big star rewards.</p>
   <h4>🔧 Salvage Scanner and difficulty</h4><p>Upgrade the Salvage Scanner and fly on Pilot or Ace for bigger multipliers. You keep every star even if you get shot down.</p>`;
@@ -3850,19 +3836,22 @@ cv.addEventListener('pointerdown', ev => {
   if (ev.pointerType !== 'mouse') inputMode = 'touch';
   if (state !== 'play') return;
   const p = gp(ev);
+  if (hook('tap', p, ev)) return;
   if (Math.hypot(p.x - (W - 62), p.y - (H - 72)) < 44) { useBomb(); return; }
   if (Math.hypot(p.x - (W - 62), p.y - (H - 162)) < 36) { useAbility(); return; }
   if (p.x > W - 60 && p.y < 60) { pauseGame(); return; }
-  pointer = { id: ev.pointerId, ox: P.x - p.x - camX, oy: P.y - p.y, mouse: ev.pointerType === 'mouse' };
+  const w = toWorld(p);
+  pointer = { id: ev.pointerId, ox: P.x - w.x, oy: P.y - w.y, mouse: ev.pointerType === 'mouse', p };
   cv.setPointerCapture(ev.pointerId);
 });
 cv.addEventListener('pointermove', ev => {
   if (state !== 'play') return;
   const p = gp(ev);
-  if (pointer && pointer.id === ev.pointerId) { P.tx = p.x + camX + pointer.ox; P.ty = p.y + pointer.oy; }
+  const w = toWorld(p);
+  if (pointer && pointer.id === ev.pointerId) { const prev = pointer.p; pointer.p = p; if (!hook('point', p, prev)) { P.tx = w.x + pointer.ox; P.ty = w.y + pointer.oy; } }
   else if (ev.pointerType === 'mouse' && !pointer) {
     if (Math.hypot(p.x - (W - 62), p.y - (H - 72)) < 44 || (p.x > W - 60 && p.y < 60)) return;
-    P.tx = p.x + camX; P.ty = p.y;
+    if (!hook('point', p, null)) { P.tx = w.x; P.ty = w.y; }
   }
 });
 const endPtr = ev => { if (pointer && pointer.id === ev.pointerId) pointer = null; };
@@ -3921,7 +3910,7 @@ function buzz(ms, strong = .5) {
 }
 
 /* ------------------------------ BOOT ------------------------------ */
-$('resRetry').onclick = () => { if (lastLevel) lastLevel.rush ? newRun(genRush(lastLevel.s)) : startLevel(lastLevel.L, lastLevel.tier || 0); };
+$('resRetry').onclick = () => { if (lastLevel) lastLevel.speed ? startSpeed(lastLevel.s) : lastLevel.rush ? newRun(genRush(lastLevel.s)) : startLevel(lastLevel.L, lastLevel.tier || 0); };
 $('resHangar').onclick = () => go(run && run.newShip ? 'fleet' : 'hangar');
 
 seedBg();
