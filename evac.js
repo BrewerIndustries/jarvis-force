@@ -19,7 +19,7 @@ let EV = null;
 
 const seats = () => SEATS + (save.ship === 'lifeline' ? 1 : 0);
 const evNeed = () => Math.ceil(LV.survivors / 2);
-const angDiff = (a, b) => ((a - b + Math.PI * 3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; // a - b, wrapped
+const evTurn = (a, b) => ((a - b + Math.PI * 3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; // a - b, wrapped
 const flareCol = k => k > .5 ? '#4cdf8a' : k > .25 ? '#ffcc33' : '#ff5a4f';
 
 /* ------------------------------ LEVEL ------------------------------ */
@@ -146,7 +146,7 @@ function evacMove(dt) {
   const arc = sp > 110 ? 1.05 : Math.PI;
   for (const e of enemies) {
     if (e.dead || e.neutral || e.nohit || e.x < -20 || e.x > W + 20 || e.y < -20 || e.y > H + 20) continue;
-    const a = Math.atan2(e.x - P.x, P.y - e.y), off = Math.abs(angDiff(a, want ?? P.rot)), d = Math.sqrt(dist2(e, P));
+    const a = Math.atan2(e.x - P.x, P.y - e.y), off = Math.abs(evTurn(a, want ?? P.rot)), d = Math.sqrt(dist2(e, P));
     if (off > arc || d > 560) continue;
     const sc = d + off * 150 - (e === EV.aim ? 60 : 0) + (e.type === 'mine' ? 200 : 0); // stick with the current target
     if (sc < bs) { bs = sc; best = e; }
@@ -154,7 +154,7 @@ function evacMove(dt) {
   EV.aim = best;
   if (best) want = Math.atan2(best.x - P.x, P.y - best.y);
   let turn = 0;
-  if (want != null) { const d = angDiff(want, P.rot), lim = 9 * dt; turn = clamp(d * Math.min(1, dt * 14), -lim, lim); P.rot += turn; }
+  if (want != null) { const d = evTurn(want, P.rot), lim = 9 * dt; turn = clamp(d * Math.min(1, dt * 14), -lim, lim); P.rot += turn; }
   P.vx = clamp(turn / Math.max(dt, 1e-3) * 90, -700, 700); // the jet banks into its turns
 
   // camera: look a little ahead of the ship, never past the edge of the map
@@ -308,15 +308,15 @@ function evacEnemy(e, dt) {
     if (e.type === 'diver' && e.angry) { // line up, then commit to a straight run
       if (e.run > 0) { e.run -= dt; e.x += Math.cos(e.head) * 340 * dt; e.y += Math.sin(e.head) * 340 * dt; if (e.run <= 0) e.rest = 1.2; setRot(e, dt); return true; }
       e.rest = (e.rest || 0) - dt;
-      if (e.rest <= 0 && on && d < 300 && Math.abs(angDiff(Math.atan2(dy, dx), e.head)) < .3) { e.wind = (e.wind || 0) + dt; sp = 30; if (e.wind > .45) { e.wind = 0; e.run = 1.1; e.head = Math.atan2(dy, dx); } }
+      if (e.rest <= 0 && on && d < 300 && Math.abs(evTurn(Math.atan2(dy, dx), e.head)) < .3) { e.wind = (e.wind || 0) + dt; sp = 30; if (e.wind > .45) { e.wind = 0; e.run = 1.1; e.head = Math.atan2(dy, dx); } }
     }
-    e.head += clamp(angDiff(Math.atan2(ty - e.y, tx - e.x), e.head), -F.turn * dt, F.turn * dt);
+    e.head += clamp(evTurn(Math.atan2(ty - e.y, tx - e.x), e.head), -F.turn * dt, F.turn * dt);
     e.x += Math.cos(e.head) * sp * dt; e.y += Math.sin(e.head) * sp * dt;
   }
   setRot(e, dt);
   return true;
 }
-function setRot(e, dt) { e.rot = (e.rot || 0) + angDiff(e.head - Math.PI / 2, e.rot || 0) * Math.min(1, dt * 8); } // sprites are drawn nose down
+function setRot(e, dt) { e.rot = (e.rot || 0) + evTurn(e.head - Math.PI / 2, e.rot || 0) * Math.min(1, dt * 8); } // sprites are drawn nose down
 
 /* ------------------------------ DRAWING ------------------------------ */
 function evacUnder() {
