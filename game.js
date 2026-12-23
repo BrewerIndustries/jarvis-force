@@ -1847,7 +1847,7 @@ function drawObjective() {
   hook('hud');
 }
 function objectivePlate(txt, k, c) { // k: 0..1 draws a health bar, null leaves it out
-  const w = 190, x = W / 2 - w / 2, y = 92;
+  const w = 190, x = W / 2 - w / 2, y = boss && !boss.dead ? 122 : 92; // clear of the boss plate
   panel(x, y, w, k == null ? 24 : 32, 7);
   ctx.fillStyle = c; ctx.font = '800 11px Orbitron, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(txt, W / 2, y + 16);
   if (k != null) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x + 12, y + 22, w - 24, 4); ctx.fillStyle = k > .35 ? c : '#ff5a4f'; ctx.fillRect(x + 12, y + 22, (w - 24) * clamp(k, 0, 1), 4); }
@@ -1883,6 +1883,7 @@ const aim = e => {
 function hurtEnemy(e, d, silent) {
   if (e.dead || e.nohit) return;
   d = hook('hit', e, d) ?? d;
+  if (e.soak) d = e.soak(e, d);
   if (Math.random() < ST.crit) { d *= 2; if (!silent && Math.random() < .3) texts.push({ x: e.x + rand(-10, 10), y: e.y - 10, s: 'CRIT', c: '#ffd34d', t: .5, sz: 14 }); }
   if (ST.od) d *= 1 + ST.od * Math.min(run.combo, 40) / 40;
   if (e.boss && e.armored) { // parts still standing: the core shrugs most of it off
@@ -2351,6 +2352,7 @@ function updEnemy(e, dt) {
     if (Math.random() < dt * 7) parts.push({ kind: 'smoke', x: e.x + rand(-e.r * .5, e.r * .5), y: e.y + rand(-e.r * .3, e.r * .4), vx: rand(-12, 12), vy: rand(-18, 6), t: .75, max: .75, sz: rand(5, 10), grow: 16, drag: .95 });
     if (e.hp < e.maxHp * .2 && Math.random() < dt * 9) parts.push({ kind: 'ember', x: e.x + rand(-e.r * .4, e.r * .4), y: e.y, vx: rand(-20, 20), vy: rand(-30, 10), t: .5, max: .5, sz: 1.8, c: '#ffb347', g: 120, drag: .97 });
   }
+  if (e.upd) return e.upd(e, dt); // a level type's own boss flies itself: bosses.js
   if (e.boss) return updBoss(e, dt);
   if (e.type === 'bpart') return updPart(e, dt);
   if (hook('enemy', e, dt)) { if (e.dead) return; }
@@ -2697,6 +2699,7 @@ const BANKS = new Set(['scout', 'fighter', 'gunship', 'diver', 'bomber', 'sniper
 const JETS = { scout: [[0, -.38, 10]], diver: [[0, -.4, 10]], fighter: [[-.16, -.4, 10], [.16, -.4, 10]], gunship: [[-.2, -.42, 13], [.2, -.42, 13]], bomber: [[-.22, -.42, 14], [.22, -.42, 14]], sniper: [[0, -.4, 9]] };
 const turnTo = e => { if (e.rot && BANKS.has(e.type)) ctx.rotate(e.rot); }; // ground units and carriers stay square
 function drawEnemy(e) {
+  if (e.paint) return e.paint(e);
   if (e.type === 'bpart') return; // drawn by its boss, on top of the hull
   if (hook('draw', e)) return;
   rasterFlash = e.flash > 0 ? e.flash : 0;
@@ -2924,6 +2927,7 @@ function gear(x, y, r, c, rot) {
   ctx.restore();
 }
 function drawBoss(e) {
+  if (e.paint) return e.paint(e);
   rasterFlash = e.flash > 0 ? e.flash * .6 : 0;
   try { drawBoss0(e); } finally { rasterFlash = 0; }
   if (e.parts) for (const q of e.parts) if (!q.dead) drawPart(q); // bolted on top of the hull
@@ -3103,7 +3107,7 @@ function drawCine() {
   ctx.fillStyle = 'rgba(8,10,16,.72)'; ctx.fillRect(0, y - 46, W, 92);
   ctx.fillStyle = cine.major ? '#ff4fd8' : '#ff9a3d'; ctx.fillRect(0, y - 46, W, 3); ctx.fillRect(0, y + 43, W, 3);
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#ff6a5f'; ctx.font = '700 13px Orbitron, sans-serif'; ctx.fillText(cine.major ? '— SECTOR COMMANDER —' : '— VANGUARD —', W / 2, y - 22);
+  ctx.fillStyle = '#ff6a5f'; ctx.font = '700 13px Orbitron, sans-serif'; ctx.fillText(cine.major ? '— SECTOR COMMANDER —' : cine.tag || '— VANGUARD —', W / 2, y - 22);
   ctx.fillStyle = '#ffffff'; ctx.font = '900 34px Orbitron, sans-serif'; ctx.fillText(cine.name, W / 2, y + 12);
   ctx.fillStyle = '#c9d6e6'; ctx.font = 'italic 600 17px Rajdhani, sans-serif'; ctx.fillText(cine.sub, W / 2, y + 34);
   ctx.restore();
@@ -3173,19 +3177,20 @@ function drawHUD() {
     keyBadge(ax - 40, ay - 22, { key: 'E', pad: 'X' }[inputMode]);
   }
   // boss bar: name plate plus a segmented hull readout
-  if (boss && !boss.dead && boss.y > 0) {
-    panel(40, 86, W - 80, 30, 8);
+  if (boss && !boss.dead && (boss.y > 0 || boss.barR)) {
+    const R = boss.barR || W - 40, mid = (40 + R) / 2; // a boss may shorten its plate to leave room for a map
+    panel(40, 86, R - 40, 30, 8);
     const k = clamp(boss.hp / boss.maxHp, 0, 1);
-    ctx.fillStyle = 'rgba(16,34,52,.9)'; ctx.fillRect(48, 104, W - 96, 7);
-    const bgr = ctx.createLinearGradient(48, 0, W - 48, 0);
+    ctx.fillStyle = 'rgba(16,34,52,.9)'; ctx.fillRect(48, 104, R - 56, 7);
+    const bgr = ctx.createLinearGradient(48, 0, R - 8, 0);
     bgr.addColorStop(0, '#ff8a3d'); bgr.addColorStop(.6, '#ff5a4f'); bgr.addColorStop(1, '#c62b3c');
-    ctx.fillStyle = bgr; ctx.fillRect(48, 104, (W - 96) * k, 7);
-    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(48 + (W - 96) * k - 2, 103, 2, 9);
+    ctx.fillStyle = bgr; ctx.fillRect(48, 104, (R - 56) * k, 7);
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(48 + (R - 56) * k - 2, 103, 2, 9);
     ctx.fillStyle = '#f4f9ff'; ctx.font = '700 11px Orbitron, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(boss.name, W / 2, 99);
+    ctx.fillText(boss.name, mid, 99);
     if (boss.parts) { // one pip per part; grey plate icon while the core is armoured
       const n = boss.parts.length;
-      for (let i = 0; i < n; i++) { const q = boss.parts[i], x = W - 60 - (n - 1 - i) * 11; ctx.fillStyle = q.dead ? 'rgba(255,255,255,.15)' : '#ff4fd8'; ctx.beginPath(); ctx.arc(x, 95, 3.5, 0, 7); ctx.fill(); }
+      for (let i = 0; i < n; i++) { const q = boss.parts[i], x = R - 20 - (n - 1 - i) * 11; ctx.fillStyle = q.dead ? 'rgba(255,255,255,.15)' : '#ff4fd8'; ctx.beginPath(); ctx.arc(x, 95, 3.5, 0, 7); ctx.fill(); }
       ctx.font = '800 8px Orbitron, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = boss.armored ? '#9fb4c8' : '#ff6a5f';
       ctx.fillText(boss.armored ? 'ARMOURED' : 'EXPOSED', 50, 98);
     }

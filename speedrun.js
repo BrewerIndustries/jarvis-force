@@ -129,12 +129,12 @@ function srPass(r) {
   const s = LV.s, d = save.diff, off = Math.abs(P.y - r.y), ok = off < r.r * (sr.boost > 0 ? 1.7 : 1) + 3;
   r.done = ok ? 1 : -1; r.t = 0;
   if (!ok) {
-    if (r.gold) return; // gold rings are a bonus: no penalty for leaving one
+    if (r.gold || r.extra) return; // gold rings are a bonus: no penalty for leaving one
     if (sr.streak >= 5) texts.push({ x: P.x + 20, y: P.y - 40, s: 'STREAK LOST', c: '#ff7a6a', t: .8, sz: 14 });
     sr.streak = 0; sr.thr = Math.max(0, sr.thr - SR.DOWN[d]); SND.ricochet(sndPan(P.x)); return;
   }
   const dead = off < r.r * .28;
-  sr.streak++; sr.bestStreak = Math.max(sr.bestStreak, sr.streak); if (r.gold) sr.golds++; else sr.hit++;
+  sr.streak++; sr.bestStreak = Math.max(sr.bestStreak, sr.streak); if (r.gold) sr.golds++; else if (!r.extra) sr.hit++; // rings in the boss chase are extra
   sr.thr = Math.min(1, sr.thr + SR.UP * (r.gold ? 1.5 : 1));
   const add = r.gold ? SR.GOLD_T : SR.RING_T[d]; sr.clock += add;
   if (sr.boost <= 0) { const was = sr.charge; sr.charge = Math.min(1, sr.charge + (dead ? 1.6 : 1) / SR.BOOST_RINGS); if (was < 1 && sr.charge >= 1) { SND.charge(); texts.push({ x: P.x + 40, y: P.y + 52, s: 'BOOST READY', c: '#5ad8ff', t: 1.1, sz: 15 }); } }
@@ -165,12 +165,11 @@ function srUpdate(dt) {
   sr.v += (want - sr.v) * Math.min(1, dt * (sr.boost > 0 ? 6 : 2.6));
   sr.d += sr.v * dt; bgScroll = sr.d;
   if (live) {
-    sr.time += dt; sr.clock -= dt;
+    if (!sr.boss) sr.time += dt; sr.clock -= dt; // the race time stops at the line
     if (sr.clock < 5) { const k = Math.ceil(sr.clock); if (k < sr.tick) { sr.tick = k; SND.aim(); } } else sr.tick = 9;
-    if (sr.d + P.x >= LV.dist) { // over the line
-      sr.finished = true; run.endT = 2.6; flash = .4; SND.takeoff(); SND.cache(); buzz(200, .8);
-      banner = { a: 'FINISH!', b: `${srTime(sr.time)}  ·  ${sr.hit}/${sr.nRings} rings`, t: 2.6 };
-    } else if (sr.clock <= 0) {
+    if (!sr.boss && sr.d + P.x >= LV.dist) { SND.takeoff(); buzz(200, .8); speedBoss(); } // over the line, and after the boss: bosses.js
+    else if (sr.boss && sr.clock <= 0) speedBossAway();
+    else if (sr.clock <= 0) {
       sr.clock = 0; run.failed = true; run.failT = 2.3; SND.warn(); run.objFail = 'Out of time.';
       banner = { a: 'OUT OF TIME', b: `${Math.round(sr.d / LV.dist * 100)}% of the course flown`, t: 2.4, warn: true };
     }
@@ -178,7 +177,7 @@ function srUpdate(dt) {
 
   // ---- jet
   const ox = P.x, oy = P.y;
-  if (sr.finished) P.x += 620 * dt;
+  if (sr.finished && run.endT < 2.6) P.x += 620 * dt;
   else if (levelT < .9) { P.x += (130 - P.x) * Math.min(1, dt * 5); P.tx = null; }
   else {
     const kx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0), ky = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
@@ -203,7 +202,9 @@ function srUpdate(dt) {
   // ---- targets
   while (sr.ev.length && sr.ev[0].wx - sr.d < W + 90) srSpawn(sr.ev.shift());
   for (const e of enemies) {
-    e.t += dt; e.flash -= dt; e.x += (e.vx - sr.v) * dt;
+    e.t += dt; e.flash -= dt;
+    if (e.upd) { e.upd(e, dt); continue; }
+    e.x += (e.vx - sr.v) * dt;
     if (e.type === 'carrier' && e.x < W - 90 && e.t < 5) e.x += (W - 90 - e.x) * Math.min(1, dt * 7); // holds station ahead of you, then falls back
     if (!e.ground) e.y = e.y0 + (e.sway ? Math.sin(e.t * 2.4 + e.x0) * e.sway : e.type === 'drum' ? Math.sin(e.t * 1.8 + e.y0) * 4 : 0);
     if (e.x < -80) { e.gone = true; continue; }
@@ -224,7 +225,7 @@ function srUpdate(dt) {
     if ((b.life != null && (b.life -= dt) <= 0) || b.x > W + 30 || b.x < -30 || b.y < 60) { b.dead = true; continue; }
     if (b.y > SR.GY + 6) { b.dead = true; if (b.kind === 'm') boom(b.x, b.y, 10); else if (Math.random() < .4) sparks(b.x, b.y, '#ffd9a0', 2); continue; }
     for (const e of enemies) {
-      if (e.dead || e === b.lastHit || e.x > W + 24) continue;
+      if (e.dead || e.nohit || e === b.lastHit || e.x > W + 24) continue;
       if ((b.x - e.x) ** 2 + (b.y - e.y) ** 2 < (e.r + b.r) ** 2) {
         hurtEnemy(e, b.dmg); impact(b.x, b.y, '#cfeeff');
         if (b.kind === 'b' && ST.tesla && Math.random() < ST.tesla) zap(e);
@@ -236,6 +237,7 @@ function srUpdate(dt) {
   pb = pb.filter(b => !b.dead);
   if (P.lasOn > 0) for (const e of enemies) if (!e.dead && e.x > P.x && Math.abs(e.y - P.y) < e.r + 14) hurtEnemy(e, ST.ldps * dt, true);
 
+  speedBossTick();
   // ---- wrecks: fuel cooks off and takes its neighbours with it
   for (const e of enemies) if (e.dead && SRT[e.type]) sr.blasts.push({ x: e.x, y: e.y, t: .06, r: e.type === 'silo' ? 120 : 84 });
   for (const q of sr.blasts) if ((q.t -= dt) <= 0) {
@@ -413,6 +415,7 @@ function srDrawRing(r, front) {
   ctx.restore();
 }
 function srDrawTarget(e) {
+  if (e.paint) return e.paint(e);
   if (!SRT[e.type]) { // a rendered Legion drone, turned nose-left and rolled onto its side
     if (JETS[e.type]) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .55; const f = e.r * (1.2 + Math.random() * .6); ctx.drawImage(SPR.fire, e.x + e.r * .7, e.y - e.r * .28, f, e.r * .56); ctx.restore(); }
     const k = e.type === 'carrier' ? .8 : 1, sq = e.type === 'mine' ? 1 : e.type === 'carrier' ? .62 : .6;
@@ -527,6 +530,7 @@ function srRender() {
   }
 }
 function srHUD() {
+  comHud();
   // course: how far along, and rings flown
   panel(12, 12, 210, 44, 9);
   const k = clamp((sr.d + P.x) / LV.dist, 0, 1);
@@ -568,7 +572,8 @@ function srFinish(success) {
   if (run.bestCombo >= 10) { const c = Math.min(run.bestCombo, 60) * 5; lines.push([`Best chain ×${run.bestCombo}`, c]); total += c; }
   if (sr.bestStreak >= 5) { const c = Math.min(sr.bestStreak, 60) * (3 + s); lines.push([`Best ring streak ×${sr.bestStreak}`, c]); total += c; }
   if (success) {
-    const c = Math.round(Math.min(sr.clock, 30) * (4 + 3 * s) * DIFFS[save.diff].stars); lines.push([`Time left ${srTime(sr.clock)}`, c]); total += c;
+    const c = Math.round(Math.min(sr.lineClock, 30) * (4 + 3 * s) * DIFFS[save.diff].stars); lines.push([`Time left ${srTime(sr.lineClock)}`, c]); total += c;
+    if (sr.caught) { const v = Math.round((250 + 220 * s) * DIFFS[save.diff].stars); lines.push(['Black Comet destroyed', v]); total += v; }
     [true, sr.hit >= sr.nRings * .9, sr.time <= LV.par].forEach((ok, i) => { if (ok && !r.m[i]) { r.m[i] = 1; newly[i] = 1; lines.push([`Medal: ${SR_MEDALS[i].n}`, mv]); total += mv; } });
     if (newly.some(Boolean) && r.m.every(Boolean)) { lines.push(['All 3 Speed Run medals!', mv]); total += mv; }
     if (!r.t || sr.time < r.t) { best = !!r.t; r.t = Math.round(sr.time * 10) / 10; }

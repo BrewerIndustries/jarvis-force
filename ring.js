@@ -82,7 +82,7 @@ function ringUpdate(dt) {
     }
   } else if (ring.phase === 'on') {
     ring.hold -= dt;
-    if (ring.hold <= 0 && !c.dead) ringRelease();
+    if (ring.boss ? ring.boss.dead : ring.hold <= 0 && !c.dead) ring.boss ? (ringRelease(), sbDown('defend')) : ringBoss(); // the airlift can't land until its boss is dead: bosses.js
   } else {
     view.z += (1.004 - view.z) * Math.min(1, dt * 1.8); if (view.z > 1) view.z = 1;
     P.rot += angDiff(0, P.rot) * Math.min(1, dt * 4); if (Math.abs(P.rot) < .01) P.rot = 0;
@@ -246,7 +246,7 @@ function ringAllies() {
   ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillRect(-9, -10, 4, 20); ctx.fillRect(5, -10, 4, 20); ctx.fillRect(-6, -2, 12, 4);
   ctx.restore();
   // the airlift: settles on the pad for the last seconds, then climbs away with the camp aboard
-  const inb = ring.phase === 'on' ? clamp(1 - ring.hold / 6, 0, 1) : ring.phase === 'out' ? 1 : 0;
+  const inb = ring.boss && ring.phase === 'on' ? 0 : ring.phase === 'on' ? clamp(1 - ring.hold / 6, 0, 1) : ring.phase === 'out' ? 1 : 0;
   if (inb > 0) {
     const up = ring.phase === 'out' ? (gameT - ring.out) : 0, h = (1 - inb) * 1.1 + up * .5, y = a.y - (1 - inb) * 190 - up * up * 150;
     ctx.save(); ctx.globalAlpha = Math.min(1, inb * 2.5); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(a.x + 8 + h * 40, y + 12 + h * 60, 15, 34, 0, 0, 7); ctx.fill();
@@ -277,7 +277,7 @@ function ringOver() {
 }
 function ringHud() {
   if (!ring || ring.camp.dead || (ring.phase === 'out' && gameT - ring.out > 3)) return true;
-  objectivePlate(ring.phase === 'in' ? 'CAMP AHEAD' : ring.phase === 'on' ? `AIRLIFT IN ${Math.max(0, Math.ceil(ring.hold))}s` : 'CAMP SAFE', ring.camp.hp / ring.camp.max, MODES.defend.c);
+  objectivePlate(ring.phase === 'in' ? 'CAMP AHEAD' : ring.boss && ring.phase === 'on' ? 'HOLD THE CAMP' : ring.phase === 'on' ? `AIRLIFT IN ${Math.max(0, Math.ceil(ring.hold))}s` : 'CAMP SAFE', ring.camp.hp / ring.camp.max, MODES.defend.c);
   return true;
 }
 

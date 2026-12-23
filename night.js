@@ -3,7 +3,7 @@
  * The guns stay quiet until you fire. You set the pace (fly up the screen to advance, hang back to hold
  * position), slip between searchlights and patrols, and shoot the marked targets. Anything that sees you for
  * long enough starts to radio in; shoot it before it finishes, or the alarm goes up and it's a loud fight until
- * you lose them. Finish without an alarm and you slip away; raise one and the sector's vanguard is waiting.
+ * you lose them. The raid ends with its own boss (bosses.js), which starts out damaged if you never raised the alarm.
  *
  * Loaded after game.js, which calls the PLAY.night hooks at the bottom of this file.
  */
@@ -27,7 +27,7 @@ const NIGHT = {
 };
 let N = null; // state of the current raid
 
-const nightLoud = () => !N || N.alarm > 0 || N.boss || run.endT > 0;
+const nightLoud = () => !N || N.alarm > 0 || (N.boss && nwtLoud()) || run.endT > 0;
 const isWatcher = e => e.nv === 'lamp' || e.nv === 'patrol';
 const nightTurn = (a, b, step) => { const d = ((b - a + Math.PI * 3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + clamp(d, -step, step); };
 
@@ -82,6 +82,7 @@ function nightSees(e) {
 // a sound at x,y: watchers in earshot turn to look. Noise alone never raises the alarm.
 function nightNoise(x, y, r, sus) {
   if (nightLoud()) return;
+  if (N.boss) nwtHear(x, y);
   parts.push({ ring: true, flat: false, x, y, r: r * .55, t: .3, c: 'rgba(160,200,255,.5)', spd: r * 1.5, lw: 1.5 });
   for (const e of enemies) if (isWatcher(e) && !e.dead && !e.call && e.y > -30 && Math.hypot(e.x - x, e.y - y) < r) {
     e.sus = Math.min(.85, Math.max(e.sus, 0) + sus); e.look = 1.8; e.nx = x; e.ny = y;
@@ -158,7 +159,8 @@ function nightTick(dt) {
   if (!N) return;
   for (const o of terrain) if (o.beh === 'tall' || o.beh === 'dest') { o.beh = 'low'; o.h = Math.min(o.h, 46); } // no unlit towers to clip in the dark
   if (N.blackout > 0) N.blackout -= dt;
-  if (N.boss || run.failT > 0) return;
+  if (N.boss) { SCROLL += (45 - SCROLL) * Math.min(1, dt * 2); if (N.sb.dead && !N.sbDone) { N.sbDone = 1; N.ghost = !N.alarms; sbDown('night'); if (N.ghost) banner = { a: 'CLEAN GETAWAY', b: 'No alarm was ever raised', t: 2.8 }; } return; }
+  if (run.failT > 0) return;
   if (run.endT > 0) { SCROLL += (190 - SCROLL) * Math.min(1, dt * 2); return; }
   // you set the pace
   const want = P.dead ? 0 : NIGHT.pace * clamp((NIGHT.holdY - P.y) / (NIGHT.holdY - NIGHT.runY), 0, 1);
@@ -176,11 +178,7 @@ function nightTick(dt) {
   }
   if (N.dist < LV.end || run.kills < LV.need) return;
   enemies = enemies.filter(e => !e.nv);
-  if (N.alarms) { N.boss = 1; ST.speed = N.speed; SCROLL = 70; SND.duck(false); spawnBoss(); }
-  else {
-    run.endT = 3; N.ghost = 1; SND.rescue(); chatter('ghost', 1, true);
-    banner = { a: 'CLEAN GETAWAY', b: 'Nobody ever knew you were here', t: 2.8 };
-  }
+  nightBoss(); // bosses.js
 }
 function nightUnit(e, dt) {
   if (e.flee) { e.y -= 300 * dt; if (e.y < -70) e.dead = true; return true; }
@@ -283,6 +281,7 @@ function nightDark() { // the dark, with holes where there's light, then everyth
   n.setTransform(K, 0, 0, K, 0, 0); n.globalCompositeOperation = 'source-over'; n.clearRect(0, 0, W, H);
   n.fillStyle = loud ? 'rgba(12,5,16,.66)' : 'rgba(3,7,22,.74)'; n.fillRect(0, 0, W, H);
   n.globalCompositeOperation = 'destination-out'; n.translate(-camX, 0);
+  if (lights) nwtHoles(n);
   const hole = (x, y, r, a) => { if (!(r > 0) || !isFinite(x + y)) return; const g = n.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); n.fillStyle = g; n.beginPath(); n.arc(x, y, r, 0, 7); n.fill(); };
   if (!P.dead) {
     hole(P.x, P.y, loud ? 120 : 190, loud ? 1 : .8);
@@ -300,7 +299,7 @@ function nightDark() { // the dark, with holes where there's light, then everyth
   for (const p of pickups) if (p.kind !== 'star' || p.v >= 5) hole(p.x, p.y, 30, .6);
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(nightCv, 0, 0); ctx.restore();
 
-  if (N.boss) return;
+  if (N.boss) { nwtOver(); return; }
   if (N.alarm > 0) { ctx.fillStyle = `rgba(255,40,30,${.05 + .05 * Math.sin(gameT * 7)})`; ctx.fillRect(XL, 0, WW, H); }
   let seen = 0;
   for (const e of enemies) {
@@ -334,8 +333,18 @@ function nightDark() { // the dark, with holes where there's light, then everyth
     }
   }
 }
+function nightFireButton() {
+  if (!nightLoud()) {
+    const b = NIGHT.button, on = nightTrigger();
+    ctx.fillStyle = on ? 'rgba(90,120,200,.9)' : 'rgba(20,30,44,.9)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
+    ctx.strokeStyle = MODES.night.c; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '800 11px Orbitron, sans-serif'; ctx.fillText('FIRE', b.x, b.y + 4);
+    keyBadge(b.x - 40, b.y - 22, { key: 'F', pad: 'B' }[inputMode]);
+  }
+}
 function nightHud() {
-  if (!N || N.boss) return true;
+  if (!N) return true;
+  if (N.boss) { nwtHud(); nightFireButton(); return true; }
   const alarm = N.alarm > 0, w = 220, x = W / 2 - w / 2, y = 92;
   panel(x, y, w, 32, 7);
   ctx.textAlign = 'center'; ctx.font = '800 11px Orbitron, sans-serif'; ctx.fillStyle = alarm ? '#ff5a4f' : MODES.night.c;
@@ -354,13 +363,7 @@ function nightHud() {
   const how = { key: 'Hold F or the mouse button to fire', pad: 'Hold B or RT to fire', touch: 'Hold FIRE, or a second finger, to shoot' }[inputMode];
   const hint = calling ? 'Shoot it before it radios in!' : alarm ? null : levelT > 3.4 && levelT < 9 || N.idle > 7 ? 'Fly up to advance, hang back to wait' : levelT >= 9 && levelT < 14 ? how : null;
   if (hint) { ctx.font = '700 19px Rajdhani, sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(3,6,16,.8)'; ctx.strokeText(hint, W / 2, 186); ctx.fillStyle = calling ? '#ff8a7a' : '#dbe9f7'; ctx.fillText(hint, W / 2, 186); }
-  if (!nightLoud()) {
-    const b = NIGHT.button, on = nightTrigger();
-    ctx.fillStyle = on ? 'rgba(90,120,200,.9)' : 'rgba(20,30,44,.9)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
-    ctx.strokeStyle = MODES.night.c; ctx.lineWidth = 3; ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '800 11px Orbitron, sans-serif'; ctx.fillText('FIRE', b.x, b.y + 4);
-    keyBadge(b.x - 40, b.y - 22, { key: 'F', pad: 'B' }[inputMode]);
-  }
+  nightFireButton();
   return true;
 }
 
@@ -400,6 +403,6 @@ PLAY.night = {
   medals: MEDALS.map((m, i) => ({ 0: { ic: '🎯', n: 'Hit 70% of marks' }, 1: { ic: '💥', n: 'Hit every mark' }, 6: { ic: '👻', n: 'Never raise the alarm', tier: 2 } })[i] || m),
   award(all) { all[6] = !N.alarms; },
   rank(parts) { parts[3] = ['Stealth', Math.max(0, 15 - 6 * N.alarms), 15]; },
-  // slipping away skips the vanguard, so it pays for the fight you avoided too: stealth should never earn less than noise
-  bonus: () => N.alarms ? [] : [['Never spotted', Math.round((LV.pay + 165 * (1 + LV.L * .2) * TM.stars) * (1 + (LV.tier || 0) * .5) * DIFFS[save.diff].stars)]],
+  // stealth should never earn less than noise
+  bonus: () => N.alarms ? [] : [['Never spotted', Math.round(LV.pay * (1 + (LV.tier || 0) * .5) * DIFFS[save.diff].stars)]],
 };
