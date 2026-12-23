@@ -182,8 +182,7 @@ The mission board labels each one.
   edge (red Legion, green survivor, gold crate). Your guns can't reach inside the ring, so anything that slips past
   rams the camp. Pickups gather on the ring for 12 s, and survivors wait there under a 14 s flare. When the airlift
   timer ends the jet breaks off, scrolling resumes and the vanguard arrives as usual. If the camp falls, the mission fails.
-- **Evacuation** (1-3, 3-3, 5-1, 6-2): three extra survivors, each holding position under a flare that burns for 13 s (a
-  ring timer). Rescue at least half or the mission fails. It fails as soon as that can no longer happen.
+- **Evacuation** (1-3, 3-3, 5-1, 6-2): an open-map rescue run in its own file, `evac.js`. See below.
 - **Night raid** (2-1, 3-2, 4-3, 6-1): stealth, in its own file (`night.js`, `PLAY.night`). See below.
 
   Only fire aimed at the convoy or camp can damage it (bullets aimed at your jet pass over the ground), along with drones
@@ -213,6 +212,20 @@ movement, aiming, camera zoom, drone movement and drawing. The hook list is in t
   Command Strike are loud. Mk III's 30-kill chain medal becomes "Never raise the alarm", and the rank's Chain row is Stealth.
 - Balance (bot, 2026-12-23): all four raids can be finished without an alarm at Mk I and at Mk III. Alarm waves put out two
   to four times the fire of an ordinary stretch.
+
+#### Evacuation: the rescue run (`evac.js`)
+- **Map:** 3400 x 3800, any direction, with the lift near the middle. Guards sleep until the view comes near, and hunter
+  squads come after you, faster when you carry people. There is no vanguard: the mission ends when the lift leaves.
+- **Rescue:** 12 to 14 survivors light flares in waves of four, the first ones nearest the lift. Hover to winch them up (the flare
+  holds meanwhile), then unload on the lift pad. A survivor only counts once unloaded. Three seats (four on the Lifeline), 15% off
+  your top speed per passenger, and +25% stars a head for each extra passenger on the trip. Losing more than half fails the mission.
+- **Controls:** keys and pads fly directly, touch gets a stick wherever the finger lands, and the jet flies toward the mouse. The
+  nose follows the flight path and swings onto drones ahead of it, or onto any drone while hovering.
+- **How it works:** entities stay in screen coordinates and `shiftWorld()` moves them all when the camera moves. Terrain,
+  survivors, sleeping guards and stray stars are kept in map coordinates. `bgX` is the sideways ground offset.
+- **Balance (bot, 2026-12-23):** `tools/evac_bot.js` flies the mission. On Pilot, at 8 / 30 / 50 / 75% upgrades for the four missions, it takes
+  about 110 to 120 s and earns close to the old version's stars. Slowed to 75% pace with 0.4 s reactions it still clears all four, losing one or
+  two survivors. With no upgrades on Cadet it clears 1-3 seven times in eight.
 
 ### Speed Runs (`speedrun.js`)
 One side-scrolling race per sector, on the mission board between the missions and Star Rush. The 24 campaign missions are
@@ -391,6 +404,7 @@ Canvas 2D with a pseudo-3D look; ships, units, bosses, pickups and the ground ar
 - `night.js`: the Night Raid play style (loaded after game.js, registered in `PLAY`)
 - `ring.js`: the Defend ring, plugged in through `PLAY`
 - `speedrun.js`: the side-scrolling Speed Runs (loaded after `game.js`)
+- `evac.js`: the Evacuation play style (loaded after game.js, registers `PLAY.evac`)
 - `game.js`: everything else: save (localStorage key `jarvisforce.save.v1`), upgrade/stat tables, seeded
   level generator (`genLevel`, `genRush`), entities and bosses, rendering (all procedural vector art, no assets),
   results/medals, the radio engine, and Jarvis quips.

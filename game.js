@@ -420,7 +420,7 @@ function addWave(tl, w, t, R, s) {
 const MODES = {
   escort: { name: 'ESCORT', brief: 'Fly up to scout the road, drop back to cover the trucks', c: '#ffb347' },
   defend: { name: 'DEFEND', brief: 'Circle the camp and hold off every side until the airlift', c: '#4cdf8a' },
-  evac:   { name: 'EVACUATION', brief: 'Pull survivors out before their flares burn out', c: '#ff7a5a' },
+  evac:   { name: 'EVACUATION', brief: 'Open map: fly survivors to the lift before their flares die', c: '#ff7a5a' },
   night:  { name: 'NIGHT RAID', brief: 'Stay out of the light. Hit the marks. Slip away', c: '#9fb8ff' },
 };
 const MODE_OF = { 1: 'escort', 2: 'evac', 4: 'night', 5: 'defend', 8: 'escort', 9: 'night', 10: 'evac', 12: 'defend', 14: 'night',
@@ -447,8 +447,8 @@ function genLevel(L, tier = 0) {
   // the Hive: launches drones until destroyed
   if ((s >= 1 && idx === 2) || (s >= 3 && idx >= 1)) addWave(tl, 'hive', len * .72, R, s);
   const mode = MODE_OF[L] || null;
-  const nSurv = 3 + Math.floor(s / 2) + (mode === 'evac' ? 3 : 0);
-  for (let i = 0; i < nSurv; i++) tl.push({ t: len * (i + .5) / nSurv + R() * 4 - 2, type: 'survivor', x: 70 + R() * (W - 140), evac: mode === 'evac', ty: 180 + R() * (H * .5) });
+  const nSurv = 3 + Math.floor(s / 2);
+  for (let i = 0; i < nSurv; i++) tl.push({ t: len * (i + .5) / nSurv + R() * 4 - 2, type: 'survivor', x: 70 + R() * (W - 140) });
   for (let i = 0; i < 2 + Math.ceil(s / 2); i++) tl.push({ t: 4 + R() * (len - 8), type: 'cache', x: 60 + R() * (W - 120) });
   const pa = partAt(L, tier);
   if (pa && !hasPart(pa.ship, pa.idx)) tl.push({ t: len * (.3 + R() * .4), type: 'salvage', x: 90 + R() * (W - 180), part: pa });
@@ -483,6 +483,8 @@ let enemies = [], pb = [], eb = [], pickups = [], parts = [], texts = [], clouds
 let levelT = 0, gameT = 0, bgScroll = 0, shake = 0, flash = 0, boss = null, banner = null;
 let curSector = 0;
 let SCROLL = 70; // world scroll speed; a Defend mission brings it to a halt while you hold the line
+let bgX = 0; // how far the ground has moved sideways; only a mission with a free camera sets it
+const wrapX = x => ((x - bgX - XL) % WW + WW) % WW + XL; // keeps repeating ground detail fixed to the world
 const keys = {};
 let pointer = null;
 
@@ -527,7 +529,7 @@ function newRun(level) {
   levelT = 0; boss = null; flash = 0; shake = 0; camX = 0; strikes = []; cine = null; SCROLL = 70; allies = [];
   run.lost = 0; run.objFail = null;
   radioStart();
-  LV.tl = LV.tl.slice(); P.rot = 0; view.z = 1; YT = 0; YB = H;
+  LV.tl = LV.tl.slice(); P.rot = 0; bgX = 0; view.z = 1; YT = 0; YB = H;
   seedBg();
   banner = { a: LV.rush ? 'STAR RUSH' : `MISSION ${LV.label}`, b: LV.rush ? 'Grab everything that glitters' : LV.name, t: 3 };
   if (LV.mode) banner = { a: MODES[LV.mode].name, b: MODES[LV.mode].brief, t: 3.4 };
@@ -681,6 +683,10 @@ function paintSurf(k, path, x, y, sc, a, mode) {
 function drawGroundTex(B) {
   const im = GROUND[B]; if (!im) return false;
   const off = bgScroll % GT;
+  if (bgX) { // free camera: square tiles, repeating both ways
+    for (let y = off - GT; y < H; y += GT) for (let x = -(bgX % GT) - GT; x < XR + 30; x += GT) ctx.drawImage(im, x, y, GT + 1, GT + 1);
+    return true;
+  }
   for (let y = off - GT; y < H; y += GT) ctx.drawImage(im, XL - 30, y, WW + 60, GT + 1);
   return true;
 }
@@ -1227,7 +1233,7 @@ function drawGround(S) {
   if (B === 'isles') {
     ctx.fillStyle = '#fff';
     for (let i = 0; i < 18; i++) { // sun glints and gentle swell
-      const y = ((i * 97 + bgScroll * .9) % (H + 40)) - 20, x = XL + (i * 173) % WW;
+      const y = ((i * 97 + bgScroll * .9) % (H + 40)) - 20, x = wrapX(XL + (i * 173) % WW);
       ctx.globalAlpha = .05 + .05 * Math.sin(bgT * 2 + i); ctx.fillRect(x, y, 40 + (i * 31) % 80, 2);
     }
     ctx.globalAlpha = 1;
@@ -1258,9 +1264,9 @@ function drawGround(S) {
     for (let y = off - 64; y < H; y += 64) { ctx.moveTo(XL - 30, y + .5); ctx.lineTo(XR + 30, y + .5); }
     }
     ctx.stroke();
-    for (const [x, c] of [[-40, pal.cyan], [64, pal.neon], [256, pal.cyan], [448, pal.neon], [580, pal.cyan]]) { // conduits with pulses running down them
+    for (const [x0, c] of [[-40, pal.cyan], [64, pal.neon], [256, pal.cyan], [448, pal.neon], [580, pal.cyan]]) { const x = wrapX(x0); // conduits with pulses running down them
       ctx.fillStyle = c; ctx.globalAlpha = .25; ctx.fillRect(x - 3, 0, 6, H); ctx.globalAlpha = 1;
-      for (let k = 0; k < 3; k++) { const y = (bgT * 260 + k * 340 + x) % (H + 80) - 40; const g = ctx.createLinearGradient(0, y - 40, 0, y); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, c); ctx.fillStyle = g; ctx.fillRect(x - 3, y - 40, 6, 40); }
+      for (let k = 0; k < 3; k++) { const y = (bgT * 260 + k * 340 + x0) % (H + 80) - 40; const g = ctx.createLinearGradient(0, y - 40, 0, y); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, c); ctx.fillStyle = g; ctx.fillRect(x - 3, y - 40, 6, 40); }
     }
   }
 }
@@ -1279,7 +1285,7 @@ function drawWaves(S, tex) {
   for (let r = -1; r < H / sp + 2; r++) {
     // each row keeps the same wave train but its own height and phase, so the sea is not a stripe pattern
     const row = base - r, hv = hash(row, 11), amp = A * (.72 + hv * .56), y0 = r * sp + off - sp + (hv - .5) * sp * .55, ph = row * 1.7 + hv * 1.4;
-    const yAt = x => y0 + amp * Math.sin(x * .021 + bgT * 1.3 + ph) + amp * .5 * Math.sin(x * .049 - bgT * .8 + ph * 2);
+    const yAt = x => y0 + amp * Math.sin((x + bgX) * .021 + bgT * 1.3 + ph) + amp * .5 * Math.sin((x + bgX) * .049 - bgT * .8 + ph * 2);
     const x0 = XL - 24, x1 = XR + 24;
     // one shared vertical gradient per frame (the rows are translated onto it), not one per row
     ctx.save(); ctx.translate(0, y0);
@@ -1292,13 +1298,13 @@ function drawWaves(S, tex) {
     ctx.beginPath(); for (let x = x0; x <= x1; x += 16) { const y = yAt(x); x > x0 ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
     if (bgVar >= 1) { // whitecaps on the highest crests
       ctx.fillStyle = 'rgba(255,255,255,.55)';
-      for (let x = x0 + 6; x < x1; x += 24) { const d = Math.sin(x * .021 + bgT * 1.3 + ph); if (d < -.85) { ctx.beginPath(); ctx.arc(x, yAt(x) - 1, 1.5 + bgVar * .6, 0, 7); ctx.fill(); } }
+      for (let x = x0 + 6; x < x1; x += 24) { const d = Math.sin((x + bgX) * .021 + bgT * 1.3 + ph); if (d < -.85) { ctx.beginPath(); ctx.arc(x, yAt(x) - 1, 1.5 + bgVar * .6, 0, 7); ctx.fill(); } }
     }
     // drifting foam streaks in the troughs
     if ((row & 2) === 0) {
       ctx.strokeStyle = `rgba(230,246,255,${.09 + hv * .07})`; ctx.lineWidth = 1;
       ctx.beginPath();
-      const sx = (row * 137.5) % WW + XL, len = 40 + hv * 90;
+      const sx = wrapX((row * 137.5) % WW + XL), len = 40 + hv * 90;
       for (let k = 0; k < 3; k++) { const x = sx + k * 70, y = y0 + sp * .62 + k * 6; ctx.moveTo(x, y); ctx.lineTo(x + len * .5, y + 3); ctx.lineTo(x + len, y + 1); }
       ctx.stroke();
     }
@@ -1539,7 +1545,6 @@ function spawn(ev) {
     spawnT: ev.type === 'hive' ? 1.5 : 2.5, arm: -1, aiming: 0, burst: 0, burstT: 0, bay: 0, part: ev.part, intel: ev.intel, loyal: !!ev.loyal };
   if (ev.type === 'mini' || ev.type === 'mine' || ev.type === 'splitter') e.x = e.x0 = clamp(e.x, XL + 30, XR - 30);
   if (LV.mode === 'escort') e.ally = !!ev.tgt || Math.random() < .45; // some of them go for the people you're protecting
-  if (ev.evac) { e.evac = 1; e.ty = ev.ty; e.life = 13; e.life0 = 13; }
   e.fire = e.fireRate ? e.fireRate * (.4 + Math.random() * .6) : 0;
   if (e.type === 'bomber') { e.x = e.dir > 0 ? XL - 60 : XR + 60; }
   // armoured elites: tougher, faster-firing, worth double
@@ -1839,10 +1844,7 @@ function updAllies(dt) {
   if (Math.abs(SCROLL - 70) < .05) SCROLL = 70;
 }
 function drawObjective() {
-  if (!LV.mode || LV.rush || hook('hud')) return;
-  const M = MODES[LV.mode]; let txt = null, k = null;
-  if (LV.mode === 'evac') { const need = Math.ceil(LV.survivors / 2); txt = `EVAC ${run.rescued}/${need} needed${run.lost ? ` · ${run.lost} lost` : ''}`; }
-  if (txt) objectivePlate(txt, k, M.c);
+  hook('hud');
 }
 function objectivePlate(txt, k, c) { // k: 0..1 draws a health bar, null leaves it out
   const w = 190, x = W / 2 - w / 2, y = 92;
@@ -2264,10 +2266,7 @@ function update(dt) {
   if (run.comboT > 0) { run.comboT -= dt; if (run.comboT <= 0) run.combo = 0; }
 
   if (!hook('allies', dt) && (allies.length || SCROLL !== 70)) updAllies(dt);
-  if (run.endT > 0) { run.endT -= dt; if (run.endT <= 0 && !run.done) {
-    if (LV.mode === 'evac' && run.rescued < Math.ceil(LV.survivors / 2)) { run.objFail = `Only ${run.rescued} of ${LV.survivors} survivors got out.`; finishLevel(false); }
-    else finishLevel(true);
-  } }
+  if (run.endT > 0) { run.endT -= dt; if (run.endT <= 0 && !run.done) finishLevel(true); }
   if (run.failT > 0) { run.failT -= dt; if (run.failT <= 0 && !run.done) finishLevel(false); }
 }
 
@@ -2442,12 +2441,6 @@ function updEnemy(e, dt) {
     }
   }
   // rescue
-  if (e.evac && !e.dead) { // evac beacons stop and wait, but not forever
-    if (e.y >= e.ty) { e.y -= SCROLL * dt; e.life -= dt; }
-    if (e.life <= 0) { e.dead = true; run.lost++; texts.push({ x: e.x, y: e.y - 24, s: 'SURVIVOR LOST', c: '#ff5a4f', t: 1.3, sz: 14 }); chatter('lost', .8);
-      if (LV.survivors - run.lost < Math.ceil(LV.survivors / 2)) failObjective('Too many survivors were left behind.');
-      return; }
-  }
   if (e.type === 'survivor' && !P.dead) {
     const near = Math.hypot(P.x - e.x, P.y - e.y) < 46;
     if (near) {
@@ -2716,7 +2709,7 @@ function drawEnemy(e) {
   }
   rasterBank = bank;
   try { drawEnemy0(e); } finally { rasterFlash = 0; rasterBank = 0; }
-  if ((e.evac || e.flare) && !SHADOW && e.life < e.life0) { // flare burning down: how long they can wait
+  if (e.flare && !SHADOW && e.life < e.life0) { // flare burning down: how long they can wait
     const k = clamp(e.life / e.life0, 0, 1), c = k > .5 ? '#4cdf8a' : k > .25 ? '#ffcc33' : '#ff5a4f';
     ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(e.x, e.y, 30, 0, 7); ctx.stroke();
     ctx.strokeStyle = c; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(e.x, e.y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * k); ctx.stroke();
@@ -3212,6 +3205,7 @@ function render() {
   ctx.setTransform(K, 0, 0, K, 0, 0); viewX = 0;
   if (state !== 'play' && state !== 'pause') {
     // ambient menu background
+    if (bgX) { bgX = 0; SCROLL = 70; seedBg(); } // back from a free-camera map
     updBg(1 / 60);
     drawBg(); drawClouds(); drawGrade();
     const mx = W / 2 + Math.sin(performance.now() / 900) * 30, my = H - 180 + Math.sin(performance.now() / 600) * 8;
@@ -3770,6 +3764,7 @@ function buildHowto() {
   <h4>🛟 Rescue survivors</h4><p>Hover over the SOS rafts for about a second. Every survivor you rescue pays stars.</p>
   <h4>🚚 Escort missions</h4><p>The convoy drives itself. Fly up the screen to scout ahead and clear roadblocks and mines, or drop to the bottom to fall back behind the trucks and stop raiders. The strip on the left shows the whole road.</p>
   <h4>🌙 Night raids</h4><p>Your guns stay quiet until you fire: hold <b>F</b> or the mouse button, the FIRE button on touch, or <b>B</b> / RT on a controller. Fly up the screen to advance and hang back to wait. Keep out of the light cones, and if something spots you, shoot it before it radios in. Destroy the marked targets, and never raise the alarm for a big bonus.</p>
+  <h4>🚁 Evacuation missions</h4><p>An open map you can fly in any direction. Your guns point where you fly and swing onto drones ahead of you. Markers at the screen edge show each flare and the seconds it has left. Hover to winch a survivor aboard, then drop them at the lift. You have ${SEATS} seats, every passenger slows you down, and a fuller load pays more per head. Save at least half. On touch, drag from anywhere to steer. When everyone is out, hold over the lift to leave.</p>
   <h4>📦 Supply caches</h4><p>Shoot the gold crates on the ground. They burst with stars and often hull repairs.</p>
   <h4>🎖️ Five medals per mission</h4><p>Destroy 70%, destroy 100%, rescue everyone, take no hull damage (your shield doesn't count), and collect 90% of the stars. Each medal pays once, and all five pay a jackpot.</p>
   <h4>🛩️ Build new ships</h4><p>Missions marked 🔩 hide a blue salvage crate. Shoot it open and grab the part before it drifts away. Collect all 4 parts (Wings, Engine, Cockpit, Reactor) and Jarvis assembles a new ship for your Fleet. Each ship has its own strengths and trade-offs, and some parts only appear on Mk II or Mk III runs.</p>
