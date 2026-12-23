@@ -1,7 +1,7 @@
 // Escort road-run balance check. Load in the local preview, then e.g.:
 //   ROADBOT.full({ L: 8, tier: 0, diff: 1, up: .35 })                     -> truck health left, halts, kills
 // L: mission index (1, 8, 17, 22), diff 0-2, up: share of every upgrade owned. policy: 'smart' scouts and drops back
-// (default), 'stay' never moves the camera, 'ahead' scouts all the time. boss: 1 flies on through the vanguard to the
+// (default), 'stay' never moves the camera, 'ahead' scouts all the time. boss: 1 flies on through the Juggernaut to the
 // results page, god: 1 adds revives. It changes the save (upgrades, stars, medals), so use a throwaway browser profile.
 window.ROADBOT = {
   init(c) {

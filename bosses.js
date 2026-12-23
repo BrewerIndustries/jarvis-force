@@ -32,7 +32,7 @@ const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 const sbPace = () => [1.3, 1.08, .94][save.diff] * (LV.s <= 1 && !LV.tier ? 1.28 : LV.s <= 1 ? 1.1 : 1) / Math.sqrt(TM.fire);
 const sbText = (x, y, s, c = '#ffd34d', t = 1.2, sz = 15) => texts.push({ x: clamp(x, camX + 120, camX + W - 120), y, s, c, t, sz });
 const sbShot = (e, x, y, a, sp) => { shotTag = 'boss'; const b = eShoot(x, y, a, sp); shotTag = null; return b; };
-function sbNag(e, s, c = '#9fb4c8') { if (gameT - (e.nagT ?? -9) > 1.7) { e.nagT = gameT; sbText(e.x, e.y - e.r - 16, s, c, 1, 12); } }
+function sbNag(e, s, c = '#9fb4c8') { if (gameT - (e.nagT ?? -9) > 1.7) { e.nagT = gameT; sbText(e.x, e.y + (e.style === 'night' ? 96 : -e.r - 16), s, c, 1, 12); } }
 
 function styleBoss(kind, o) {
   const B = STYLE_BOSS[kind], hp = 620 * (1 + LV.L * .55 + LV.s * .06) * TM.hp * TH.hp * [.85, 1, 1.1][save.diff] * o.hp;
@@ -55,9 +55,9 @@ function sbPart(b, share, o) {
 function sbState(e, st, T) { e.st = st; e.stT = e.stT0 = T; }
 
 /* ---- drawing helpers. Everything is drawn nose down (+y) and turned to face its heading */
-const sbC = (e, c, k = 1) => SHADOW ? '#000' : shade(c, e.flash > 0 ? k + .35 : k);
+const sbC = (e, c, k = 1) => SHADOW ? '#000' : shade(c, e.flash > 0 ? k + .14 : k);
 function sbHull(e, pts, c, k = 1) { poly(pts); ctx.fillStyle = SHADOW ? '#000' : sbGrad(e, 60, c, k); ctx.fill(); if (!SHADOW) { ctx.strokeStyle = 'rgba(8,10,16,.75)'; ctx.lineWidth = 2; ctx.stroke(); } }
-function sbGrad(e, r, c, k = 1) { const f = e.flash > 0 ? .3 : 0, g = ctx.createLinearGradient(-r, -r, r, r); g.addColorStop(0, shade(c, 1.3 * k + f)); g.addColorStop(.45, shade(c, k + f)); g.addColorStop(1, shade(c, .5 * k + f)); return g; }
+function sbGrad(e, r, c, k = 1) { const f = e.flash > 0 ? .12 : 0, g = ctx.createLinearGradient(-r, -r, r, r); g.addColorStop(0, shade(c, 1.3 * k + f)); g.addColorStop(.45, shade(c, k + f)); g.addColorStop(1, shade(c, .5 * k + f)); return g; }
 const sbMirror = pts => pts.concat(pts.slice().reverse().map(([x, y]) => [-x, y]));
 function sbCell(x, y, r, hot = .7, c = '#ff4fd8') { // power cell: magenta is the colour of boss fire everywhere in the game
   if (SHADOW) return;
@@ -81,7 +81,7 @@ const ENC = { d: 275, need: .085 };
 function ringBoss() {
   const c = ring.camp;
   c.hp = Math.max(c.hp, c.max * .6); LV.len = Math.min(LV.len, levelT);
-  ring.boss = styleBoss('defend', { hp: 1.15, r: 44, ra: -Math.PI / 2, rd: 470, upd: encUpd, paint: encPaint, soak: encSoak, broke: 0 });
+  ring.boss = styleBoss('defend', { hp: 2, r: 44, ra: -Math.PI / 2, rd: 470, upd: encUpd, paint: encPaint, soak: encSoak, broke: 0 });
   ringPut(ring.boss, ring.boss.ra, ring.boss.rd);
 }
 function encUpd(e, dt) {
@@ -101,7 +101,7 @@ function encUpd(e, dt) {
           for (const d of wide ? [-.3, 0, .3] : [0]) sbShot(e, e.x, e.y, a + d, 125);
           SND.volley(sndPan(e.x));
         }
-        if (e.stT <= 0) { sbState(e, 'siege', [4.4, 3.8, 3.4][save.diff] * (e.hp < e.maxHp * .5 ? .88 : 1)); e.broke = 0; SND.charge(); if (!e.n) sbText(e.x, e.y - 70, 'BREAK THE CANNON', '#ffd34d', 2, 17); }
+        if (e.stT <= 0) { sbState(e, 'siege', [4.4, 3.8, 3.4][save.diff] * (e.hp < e.maxHp * .5 ? .88 : 1)); e.broke = 0; SND.charge(); }
         break;
       case 'siege': // stands still and winds up on the camp: enough damage jams the gun
         if (e.broke >= e.maxHp * ENC.need) {
@@ -166,7 +166,7 @@ function encPaint(e) {
   ctx.restore();
   if (!SHADOW) {
     sbHurt(e);
-    if (siege) { const y = e.y > RING.y + 60 ? e.y + 62 : e.y - 66; sbLabel(e.x, y - 6, 'BREAK THE CANNON', k > .6 && Math.floor(gameT * 8) % 2 ? '#ff5a4f' : '#ffd34d', 11); sbBar(e.x, y, 88, 1 - e.broke / (e.maxHp * ENC.need), '#ffd34d'); }
+    if (siege) { const y = e.y > RING.y + 60 ? e.y + 62 : e.y - 66; const x = clamp(e.x, 15, W - 15); sbLabel(x, y - 6, 'BREAK THE CANNON', k > .6 && Math.floor(gameT * 8) % 2 ? '#ff5a4f' : '#ffd34d', 11); sbBar(x, y, 88, 1 - e.broke / (e.maxHp * ENC.need), '#ffd34d'); }
   }
 }
 
@@ -177,8 +177,9 @@ const JUG = { gap: 330, car: 88, cam: 130, need: .1 };
 function roadBoss() {
   const cars = LV.s === 0 ? ['mines', 'guns'] : LV.s < 4 ? ['mines', 'drones', 'guns'] : ['mines', 'drones', 'guns', 'mines'];
   LV.tl = []; road.raids = []; LV.len = Math.min(LV.len, levelT);
-  const b = road.boss = styleBoss('escort', { hp: .8, r: 40, ground: true, d: 0, off: 760, back: 0, upd: jugUpd, paint: jugPaint, soak: jugSoak, nohit: true, mineT: 2, broke: 0 });
+  const b = road.boss = styleBoss('escort', { hp: 1.2, r: 40, ground: true, d: 0, off: 760, back: 0, upd: jugUpd, paint: jugPaint, soak: jugSoak, nohit: true, mineT: 2, broke: 0 });
   cars.forEach((kind, i) => sbPart(b, .3, { kind, i, ground: true, r: 36, nohit: i > 0, upd: jugCar, paint: jugCarPaint, soak: (q, d) => b.st === 'in' ? d * .3 : d, fire: 1 + i * .5 }));
+  b.total = () => { let n = b.hp, m = b.maxHp; for (const q of b.parts) { n += q.dead ? 0 : q.hp; m += q.maxHp; } return n / m; }; // the plate shows the whole train
   b.slot = cars.length; jugPlace(b); for (const q of b.parts) jugCar(q, 0);
 }
 const jugTail = b => b.parts.find(q => !q.dead) || null;
@@ -203,7 +204,7 @@ function jugUpd(e, dt) {
       e.back += (0 - e.back) * Math.min(1, dt * 2);
       if ((e.fire -= dt) <= 0) { e.fire = 1.7 * p; const a = Math.atan2(P.y - e.y, P.x - e.x); for (const i of LV.s >= 3 ? [-2, -1, 1, 2] : [-1, 0, 1]) sbShot(e, e.x, e.y + 20, a + i * .24, 160); SND.volley(sndPan(e.x)); }
       if ((e.mineT -= dt) <= 0) { e.mineT = 3.2 * p; jugMine(e); }
-      if (e.stT <= 0) { sbState(e, 'horn', 1.3); e.broke = 0; SND.charge(); sbText(e.x, e.y + 74, 'RAMMING', '#ff5a4f', 1.2, 18); }
+      if (e.stT <= 0) { sbState(e, 'horn', 1.3); e.broke = 0; SND.charge(); }
     } else if (e.st === 'horn' || e.st === 'ram') { // brakes hard into the lead truck: enough damage turns it away
       const lead = allies.find(a => !a.dead), goal = lead ? JUG.gap - (lead.d - road.lead) - 78 : 0;
       if (e.broke >= e.maxHp * JUG.need) { sbState(e, 'stun', 2.2); shake = 9; boom(e.x, e.y + 20, 28); stopFor(.05); sbText(e.x, e.y - 50, 'RAM BROKEN', '#4cdf8a', 1.4, 17); }
@@ -216,7 +217,7 @@ function jugUpd(e, dt) {
 function jugCar(q, dt) {
   const b = boss; if (!road || !b || b.dead) { q.dead = true; return; }
   // cars hang behind the engine at fixed spacing
-  q.d = b.d - (b.parts.length - q.i) * JUG.car + (dt ? 0 : 0); q.x = roadX(q.d); q.y = roadY(q.d); q.rot = Math.atan(roadSlope(q.d));
+  q.d = b.d - (b.parts.length - q.i) * JUG.car; q.x = roadX(q.d); q.y = roadY(q.d); q.rot = Math.atan(roadSlope(q.d));
   const tail = jugTail(b) === q; q.nohit = !tail;
   if (!tail || b.st === 'in' || P.dead || run.endT > 0) return;
   const p = sbPace(); if ((q.fire -= dt) > 0) return;
@@ -279,11 +280,11 @@ function roadBossDown() { // the convoy surges past the wreck and through the ga
 /* =====================================================================
    EVACUATION: THE BLOODHOUND
    ===================================================================== */
-const BLD = { turn: 1.05, keep: 235, v: 620, wide: 50 };
+const BLD = { turn: 1.05, keep: 215, v: 620, wide: 50 };
 function evacBoss() {
   const a = Math.random() * 6.283;
-  EV.boss = styleBoss('evac', { hp: .85, r: 46, barR: 418, x: P.x + Math.cos(a) * 760, y: P.y + Math.sin(a) * 760, vx: 0, vy: 0, head: a + Math.PI, orb: a, upd: bldUpd, paint: bldPaint, soak: bldSoak, runs: 0 });
-  LV.len = Math.min(LV.len, levelT);
+  EV.boss = styleBoss('evac', { hp: 1.15, r: 46, barR: 418, x: P.x + Math.cos(a) * 760, y: P.y + Math.sin(a) * 760, vx: 0, vy: 0, head: a + Math.PI, orb: a, upd: bldUpd, paint: bldPaint, soak: bldSoak, runs: 0 });
+  LV.len += 25; // par time for the rank allows for the fight
 }
 function bldUpd(e, dt) {
   e.spin += dt; if (run.endT > 0) return;
@@ -300,10 +301,13 @@ function bldUpd(e, dt) {
       go(ax / m * sp, ay / m * sp, 2);
       if (!cine && d < 520 && (e.fire -= dt) <= 0) {
         e.fire = 1.45 * p; const n = LV.s >= 4 ? 5 : LV.s >= 2 ? 4 : 3;
-        for (let i = 0; i < n; i++) sbShot(e, e.x + Math.cos(e.head) * 40, e.y + Math.sin(e.head) * 40, e.head + (i - (n - 1) / 2) * .3, 150);
+        e.vol = (e.vol || 0) + 1;
+        if (LV.s >= 2 && e.vol % 3 === 0) { const m = 10 + LV.s; for (let i = 0; i < m; i++) sbShot(e, e.x, e.y, e.head + (i + .5) / m * 6.283, 120); } // a ring, for anyone sitting comfortably behind it
+        else for (let i = 0; i < n; i++) sbShot(e, e.x + Math.cos(e.head) * 40, e.y + Math.sin(e.head) * 40, e.head + (i - (n - 1) / 2) * .3, 150);
         SND.volley(sndPan(e.x));
       }
-      if (e.stT <= 0 && !cine) { e.runs = half ? 2 : 1; sbState(e, 'wind', [1.3, 1.1, .95][save.diff]); SND.charge(); }
+      const onScreen = e.x > 30 && e.x < W - 30 && e.y > 150 && e.y < H - 60; // never lines up from somewhere you can't see it
+      if (e.stT <= 0 && !cine && onScreen) { e.runs = half ? 2 : 1; sbState(e, 'wind', [1.3, 1.1, .95][save.diff]); SND.charge(); }
       break; }
     case 'wind': // lines up, then the lane locks for the last part: step out of it
       go(0, 0, 5); if (e.stT > .6) turn(3.2);
@@ -358,9 +362,9 @@ function bldPaint(e) {
 /* =====================================================================
    NIGHT RAID: THE NIGHTWATCH
    ===================================================================== */
-const NWT = { R: 640, half: .15, shots: 105, hot: [3.6, 4.2, 4.8] };
+const NWT = { R: 640, half: .15, shots: 82, hot: [3.4, 3.8, 4.1] };
 function nightBoss() {
-  N.boss = 1; N.hunt = []; ST.speed = N.speed * .85; SND.duck(false); LV.len = Math.min(LV.len, levelT);
+  N.boss = 1; N.hunt = []; ST.speed = N.speed * .85; SND.duck(false); LV.len += 40; // par time for the rank allows for the fight
   const n = LV.s >= 3 ? 3 : 2;
   N.sb = styleBoss('night', { hp: 1, r: 56, y: -150, upd: nwtUpd, paint: nwtPaint, soak: nwtSoak, hot: 0, sus: 0, mt: 0,
     lamps: Array.from({ length: n }, (_, i) => ({ ox: (i - (n - 1) / 2) * 84, ang: Math.PI / 2, ph: i * 2.3, w: .62 + i * .13, look: 0, wait: 0, tx: 0, ty: 0, on: 0 })) });
@@ -381,7 +385,7 @@ function nwtHear(x, y) { // a shot: the nearest free light comes round to where 
 function nwtUpd(e, dt) {
   e.spin += dt; if (run.endT > 0) return;
   if (e.y < 215) e.y += (e.y < 150 ? 105 : 50) * dt;
-  if (e.st === 'in') { if (!cine && e.y > 170) { sbState(e, 'hunt', 0); SND.toggle && SND.toggle(); banner = { a: 'STAY DARK', b: 'Fire, then move before the light comes round', t: 2.8 }; } return; }
+  if (e.st === 'in') { if (!cine && e.y > 170) { sbState(e, 'hunt', 0); P.lasOn = 0; pb = []; SND.toggle && SND.toggle(); banner = { a: 'STAY DARK', b: 'Fire, then move before the light comes round', t: 2.8 }; } return; }
   e.mt += dt; e.x += (W / 2 + Math.sin(e.mt * .32) * 95 - e.x) * Math.min(1, dt * 2);
   const half = e.hp < e.maxHp * .5, seen = nwtSees(e), dark = N.blackout > 0, p = sbPace();
   for (const l of e.lamps) {
@@ -412,7 +416,7 @@ function nwtUpd(e, dt) {
 function nwtSoak(e, d) { // from the dark, shots are counted rather than weighed, so stealth plays the same on any loadout
   if (e.st === 'in') return 0;
   if (e.hot > 0) { sbNag(e, 'SHUTTERS CLOSED · GET OUT OF THE LIGHT'); return d * .12; }
-  return e.maxHp / (NWT.shots * (1 + (LV.tier || 0) * .2));
+  return e.maxHp / (NWT.shots * (e.lamps.length > 2 ? .72 : 1)); // a third light leaves fewer chances to shoot
 }
 function nwtBeam(g, e, l) { const q = nwtLamp(e, l); g.beginPath(); g.moveTo(q.x, q.y); g.arc(q.x, q.y, NWT.R, l.ang - NWT.half, l.ang + NWT.half); g.closePath(); }
 function nwtHoles(n) { const e = N.sb; if (!e || e.dead) return; for (const l of e.lamps) if (l.on > 0) { n.fillStyle = `rgba(0,0,0,${.62 * l.on})`; nwtBeam(n, e, l); n.fill(); } }
@@ -457,7 +461,7 @@ const COM = { x: 424, gap: 82, lane: 25, clock: 22, ring: 1.45 };
 function speedBoss() {
   sr.lineClock = sr.clock; sr.clock = Math.max(sr.clock, COM.clock); sr.ev = []; sr.rings = sr.rings.filter(r => r.done);
   const th = threat(LV.L, 0, ST).hp;
-  const b = sr.boss = styleBoss('speed', { hp: 1.5 * th, r: 34, x: W + 260, y: 418, y0: 418, mt: 0, upd: comUpd, paint: comPaint, soak: (e, d) => e.st === 'in' ? d * .2 : e.armored ? d * .12 : d, lanes: [], ringT: .4, ringY: 418, wallT: 5, fire: 2.2 });
+  const b = sr.boss = styleBoss('speed', { hp: [3, 1.9, 2.2, 2.2, 2.5, 2.9][LV.s] * th, r: 34, x: W + 260, y: 418, y0: 418, mt: 0, upd: comUpd, paint: comPaint, soak: (e, d) => e.st === 'in' ? d * .2 : e.armored ? d * .12 : d, lanes: [], ringT: .4, ringY: 418, wallT: 5, fire: 2.2 });
   b.stars = Math.round(420 * (1 + LV.s * .9));
   for (const i of [-1, 0, 1]) sbPart(b, .24, { i, r: 25, upd: comPod, paint: comPodPaint, soak: (q, d) => b.st === 'in' ? d * .2 : d });
   flash = .3; banner = { a: 'LINE CROSSED', b: `${srTime(sr.time)} banked. Now catch the Black Comet`, t: 2.8, warn: true }; SND.cache();
