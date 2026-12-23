@@ -183,7 +183,7 @@ The mission board labels each one.
   survivors, sleeping guards and stray stars are kept in map coordinates. `bgX` is the sideways ground offset.
 - **Balance (bot, 2026-12-23):** `tools/evac_bot.js` flies the mission. On Pilot, at 8 / 30 / 50 / 75% upgrades for the four missions, it takes
   about 110 to 120 s and earns close to the old version's stars. Slowed to 75% pace with 0.4 s reactions it still clears all four, losing one or
-  two survivors. With no upgrades on Cadet it clears 1-3 three times in four.
+  two survivors. With no upgrades on Cadet it clears 1-3 seven times in eight.
 
 ### Ship abilities (`ABIL` in game.js)
 Each airframe has one ability on a cooldown. The ring button fills as it charges.
